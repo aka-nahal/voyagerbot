@@ -1,16 +1,65 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
-import { ChevronUp, ChevronDown, ChevronLeft, ChevronRight, RotateCw, RotateCcw } from "lucide-react"
+import { useState, useEffect, useRef, useCallback } from "react"
+import { RotateCw, RotateCcw } from "lucide-react"
 import { useRobotSocket } from "@/lib/robot-socket"
+
+function getManualPressDuration(): number {
+  if (typeof window === 'undefined') return 300
+  const stored = localStorage.getItem('manual_press_duration_ms')
+  return stored ? parseInt(stored, 10) : 300
+}
 
 export default function ControlPad() {
   const { sendManualControl, connected, socket } = useRobotSocket()
-  const [movement, setMovement] = useState({ x: 0, y: 0 })
+  const [joystickPosition, setJoystickPosition] = useState({ x: 0, y: 0 })
+  const [isDragging, setIsDragging] = useState(false)
   const [rotation, setRotation] = useState(0)
   const [speed, setSpeed] = useState(75)
+  const [pressDuration, setPressDuration] = useState(300)
+  const joystickRef = useRef<HTMLDivElement>(null)
   const currentCommandRef = useRef<'forward' | 'backward' | 'left' | 'right' | 'stop'>('stop')
   const repeatIntervalRef = useRef<NodeJS.Timeout | null>(null)
+
+  // Load press duration from localStorage
+  useEffect(() => {
+    setPressDuration(getManualPressDuration())
+    
+    // Listen for custom event when setting changes in same window
+    const handlePressDurationChange = () => {
+      setPressDuration(getManualPressDuration())
+    }
+    
+    window.addEventListener('manualPressDurationChanged', handlePressDurationChange)
+    
+    // Also listen for storage changes (cross-tab)
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === 'manual_press_duration_ms' && e.newValue) {
+        setPressDuration(parseInt(e.newValue, 10))
+      }
+    }
+    
+    window.addEventListener('storage', handleStorageChange)
+    return () => {
+      window.removeEventListener('manualPressDurationChanged', handlePressDurationChange)
+      window.removeEventListener('storage', handleStorageChange)
+    }
+  }, [])
+
+  // Restart interval if pressDuration changes while command is active
+  useEffect(() => {
+    if (repeatIntervalRef.current && currentCommandRef.current !== 'stop' && connected && socket) {
+      const command = currentCommandRef.current
+      // Read fresh duration from localStorage
+      const duration = getManualPressDuration()
+      clearInterval(repeatIntervalRef.current)
+      repeatIntervalRef.current = setInterval(() => {
+        if (currentCommandRef.current === command) {
+          sendManualControl(command, speed)
+        }
+      }, duration)
+    }
+  }, [pressDuration, connected, socket, speed, sendManualControl])
 
   // Cleanup interval on unmount
   useEffect(() => {
@@ -21,7 +70,7 @@ export default function ControlPad() {
     }
   }, [])
 
-  const startRepeatingCommand = (command: 'forward' | 'backward' | 'left' | 'right' | 'stop') => {
+  const startRepeatingCommand = useCallback((command: 'forward' | 'backward' | 'left' | 'right' | 'stop') => {
     // Clear any existing interval
     if (repeatIntervalRef.current) {
       clearInterval(repeatIntervalRef.current)
@@ -33,60 +82,131 @@ export default function ControlPad() {
     // Send immediately
     sendManualControl(command, speed)
     
-    // Only repeat if not stop (watchdog timeout is 0.5s, so send every 300ms)
+    // Only repeat if not stop
     if (command !== 'stop' && connected && socket) {
+      // Always read fresh duration from localStorage to get latest value
+      const duration = getManualPressDuration()
       repeatIntervalRef.current = setInterval(() => {
         if (currentCommandRef.current === command) {
           sendManualControl(command, speed)
         }
-      }, 300)
+      }, duration)
     }
-  }
+  }, [connected, socket, speed, sendManualControl])
 
-  const stopRepeatingCommand = () => {
+  const stopRepeatingCommand = useCallback(() => {
     if (repeatIntervalRef.current) {
       clearInterval(repeatIntervalRef.current)
       repeatIntervalRef.current = null
     }
     currentCommandRef.current = 'stop'
     sendManualControl('stop', speed)
-  }
+  }, [speed, sendManualControl])
 
-  const handleMovement = (dx: number, dy: number) => {
-    setMovement({ x: dx, y: dy })
+  const getJoystickPosition = useCallback((clientX: number, clientY: number) => {
+    if (!joystickRef.current) return { x: 0, y: 0 }
+    
+    const rect = joystickRef.current.getBoundingClientRect()
+    const centerX = rect.left + rect.width / 2
+    const centerY = rect.top + rect.height / 2
+    const radius = Math.min(rect.width, rect.height) / 2 - 20
+    
+    const deltaX = clientX - centerX
+    const deltaY = clientY - centerY
+    const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY)
+    
+    if (distance > radius) {
+      const angle = Math.atan2(deltaY, deltaX)
+      return {
+        x: Math.cos(angle) * radius,
+        y: Math.sin(angle) * radius
+      }
+    }
+    
+    return { x: deltaX, y: deltaY }
+  }, [])
+
+  const updateMovement = useCallback((pos: { x: number, y: number }) => {
+    setJoystickPosition(pos)
     
     if (!connected || !socket) {
-      console.warn('Cannot send movement command - not connected')
       return
     }
     
+    const threshold = 10
+    const absX = Math.abs(pos.x)
+    const absY = Math.abs(pos.y)
+    
     let command: 'forward' | 'backward' | 'left' | 'right' | 'stop' = 'stop'
     
-    if (dx === 0 && dy === 0) {
+    if (absX < threshold && absY < threshold) {
       command = 'stop'
       stopRepeatingCommand()
-    } else if (dy > 0 && dx === 0) {
-      command = 'forward'
-      startRepeatingCommand(command)
-    } else if (dy < 0 && dx === 0) {
-      command = 'backward'
-      startRepeatingCommand(command)
-    } else if (dx < 0 && dy === 0) {
-      command = 'left'
-      startRepeatingCommand(command)
-    } else if (dx > 0 && dy === 0) {
-      command = 'right'
-      startRepeatingCommand(command)
-    } else if (dy > 0) {
-      // Forward priority for diagonals
-      command = 'forward'
-      startRepeatingCommand(command)
-    } else if (dy < 0) {
-      // Backward priority for diagonals
-      command = 'backward'
+    } else {
+      // Determine primary direction based on which axis is stronger
+      if (absY > absX) {
+        command = pos.y < 0 ? 'forward' : 'backward'
+      } else {
+        command = pos.x < 0 ? 'left' : 'right'
+      }
       startRepeatingCommand(command)
     }
-  }
+  }, [connected, socket, stopRepeatingCommand, startRepeatingCommand])
+
+  const handleJoystickStart = useCallback((clientX: number, clientY: number) => {
+    if (!connected || !socket) return
+    setIsDragging(true)
+    const pos = getJoystickPosition(clientX, clientY)
+    updateMovement(pos)
+  }, [connected, socket, getJoystickPosition, updateMovement])
+
+  const handleJoystickMove = useCallback((clientX: number, clientY: number) => {
+    if (!isDragging) return
+    const pos = getJoystickPosition(clientX, clientY)
+    updateMovement(pos)
+  }, [isDragging, getJoystickPosition, updateMovement])
+
+  const handleJoystickEnd = useCallback(() => {
+    setIsDragging(false)
+    setJoystickPosition({ x: 0, y: 0 })
+    stopRepeatingCommand()
+  }, [stopRepeatingCommand])
+
+  useEffect(() => {
+    if (!isDragging) return
+
+    const handleMouseMove = (e: MouseEvent) => {
+      e.preventDefault()
+      handleJoystickMove(e.clientX, e.clientY)
+    }
+
+    const handleMouseUp = () => {
+      handleJoystickEnd()
+    }
+
+    const handleTouchMove = (e: TouchEvent) => {
+      e.preventDefault()
+      if (e.touches.length > 0) {
+        handleJoystickMove(e.touches[0].clientX, e.touches[0].clientY)
+      }
+    }
+
+    const handleTouchEnd = () => {
+      handleJoystickEnd()
+    }
+
+    window.addEventListener('mousemove', handleMouseMove)
+    window.addEventListener('mouseup', handleMouseUp)
+    window.addEventListener('touchmove', handleTouchMove, { passive: false })
+    window.addEventListener('touchend', handleTouchEnd)
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove)
+      window.removeEventListener('mouseup', handleMouseUp)
+      window.removeEventListener('touchmove', handleTouchMove)
+      window.removeEventListener('touchend', handleTouchEnd)
+    }
+  }, [isDragging, handleJoystickMove, handleJoystickEnd])
 
   const handleRotation = (direction: 'left' | 'right' | 'stop') => {
     if (!connected || !socket) {
@@ -113,63 +233,44 @@ export default function ControlPad() {
           ⚠️ NOT CONNECTED - Controls disabled
         </div>
       )}
-      {/* Movement Control */}
+      {/* Movement Control - Joystick */}
       <div className="flex flex-col items-center gap-4">
         <div className="text-xs text-neutral-500 uppercase tracking-wider mb-2">MOVEMENT</div>
-        <div className="grid grid-cols-3 gap-4">
-          <div></div>
-          <button
-            onClick={() => handleMovement(0, 1)}
-            onMouseDown={() => handleMovement(0, 1)}
-            onMouseUp={() => handleMovement(0, 0)}
-            onMouseLeave={() => handleMovement(0, 0)}
-            disabled={!connected}
-            className="w-12 h-12 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 disabled:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded flex items-center justify-center transition-colors"
+        <div
+          ref={joystickRef}
+          className="relative w-48 h-48 bg-neutral-800 border-2 border-neutral-700 rounded-full flex items-center justify-center touch-none select-none"
+          onMouseDown={(e) => {
+            e.preventDefault()
+            handleJoystickStart(e.clientX, e.clientY)
+          }}
+          onTouchStart={(e) => {
+            e.preventDefault()
+            if (e.touches.length > 0) {
+              handleJoystickStart(e.touches[0].clientX, e.touches[0].clientY)
+            }
+          }}
+        >
+          {/* Center dot */}
+          <div className="absolute w-3 h-3 bg-neutral-600 rounded-full" />
+          
+          {/* Joystick handle */}
+          <div
+            className={`absolute w-16 h-16 bg-orange-500 rounded-full flex items-center justify-center transition-transform ${
+              isDragging ? 'scale-110' : ''
+            } ${!connected ? 'opacity-50' : ''}`}
+            style={{
+              transform: `translate(${joystickPosition.x}px, ${joystickPosition.y}px)`,
+              transition: isDragging ? 'none' : 'transform 0.2s ease-out'
+            }}
           >
-            <ChevronUp className="w-6 h-6" />
-          </button>
-          <div></div>
-
-          <button
-            onClick={() => handleMovement(-1, 0)}
-            onMouseDown={() => handleMovement(-1, 0)}
-            onMouseUp={() => handleMovement(0, 0)}
-            onMouseLeave={() => handleMovement(0, 0)}
-            disabled={!connected}
-            className="w-12 h-12 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 disabled:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded flex items-center justify-center transition-colors"
-          >
-            <ChevronLeft className="w-6 h-6" />
-          </button>
-          <button
-            onClick={() => handleMovement(0, 0)}
-            disabled={!connected}
-            className="w-12 h-12 bg-neutral-700 hover:bg-neutral-600 active:bg-neutral-500 disabled:opacity-50 disabled:cursor-not-allowed text-neutral-400 rounded flex items-center justify-center transition-colors font-mono text-xs"
-          >
-            STOP
-          </button>
-          <button
-            onClick={() => handleMovement(1, 0)}
-            onMouseDown={() => handleMovement(1, 0)}
-            onMouseUp={() => handleMovement(0, 0)}
-            onMouseLeave={() => handleMovement(0, 0)}
-            disabled={!connected}
-            className="w-12 h-12 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 disabled:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded flex items-center justify-center transition-colors"
-          >
-            <ChevronRight className="w-6 h-6" />
-          </button>
-
-          <div></div>
-          <button
-            onClick={() => handleMovement(0, -1)}
-            onMouseDown={() => handleMovement(0, -1)}
-            onMouseUp={() => handleMovement(0, 0)}
-            onMouseLeave={() => handleMovement(0, 0)}
-            disabled={!connected}
-            className="w-12 h-12 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 disabled:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded flex items-center justify-center transition-colors"
-          >
-            <ChevronDown className="w-6 h-6" />
-          </button>
-          <div></div>
+            <div className="w-8 h-8 bg-orange-600 rounded-full" />
+          </div>
+          
+          {/* Direction indicators */}
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 text-xs text-neutral-600">↑</div>
+          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 text-xs text-neutral-600">↓</div>
+          <div className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-neutral-600">←</div>
+          <div className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-neutral-600">→</div>
         </div>
       </div>
 
@@ -232,27 +333,17 @@ export default function ControlPad() {
         <div className="text-xs text-neutral-500 uppercase mb-3 tracking-wider">CURRENT COMMAND</div>
         <div className="space-y-2 font-mono text-sm">
           <div className="flex justify-between">
-            <span className="text-neutral-400">FORWARD:</span>
-            <span className={movement.y > 0 ? "text-green-500" : "text-neutral-500"}>
-              {movement.y > 0 ? "YES" : "NO"}
-            </span>
+            <span className="text-neutral-400">X:</span>
+            <span className="text-green-500">{joystickPosition.x.toFixed(0)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-neutral-400">BACKWARD:</span>
-            <span className={movement.y < 0 ? "text-green-500" : "text-neutral-500"}>
-              {movement.y < 0 ? "YES" : "NO"}
-            </span>
+            <span className="text-neutral-400">Y:</span>
+            <span className="text-green-500">{joystickPosition.y.toFixed(0)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-neutral-400">LEFT:</span>
-            <span className={movement.x < 0 ? "text-green-500" : "text-neutral-500"}>
-              {movement.x < 0 ? "YES" : "NO"}
-            </span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-neutral-400">RIGHT:</span>
-            <span className={movement.x > 0 ? "text-green-500" : "text-neutral-500"}>
-              {movement.x > 0 ? "YES" : "NO"}
+            <span className="text-neutral-400">DIRECTION:</span>
+            <span className="text-orange-500">
+              {currentCommandRef.current.toUpperCase()}
             </span>
           </div>
           <div className="flex justify-between">

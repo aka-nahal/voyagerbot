@@ -21,6 +21,7 @@ export default function SettingsPage() {
   const [mounted, setMounted] = useState(false)
   const [localIp, setLocalIp] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [manualPressDuration, setManualPressDuration] = useState(300)
 
   useEffect(() => {
     setMounted(true)
@@ -36,6 +37,11 @@ export default function SettingsPage() {
           setLocalIp(ip)
         }
       })
+      // Load manual press duration from localStorage
+      const stored = localStorage.getItem('manual_press_duration_ms')
+      if (stored) {
+        setManualPressDuration(parseInt(stored, 10))
+      }
     }
   }, [mounted])
 
@@ -489,6 +495,32 @@ export default function SettingsPage() {
             <div>
               <label className="text-xs text-neutral-400 uppercase mb-2 block">SPEED MULTIPLIER</label>
               <input type="range" min="0.5" max="2" step="0.1" defaultValue="1" className="w-full" />
+            </div>
+            <div>
+              <Label className="text-xs text-neutral-400 uppercase mb-2 block">MANUAL PRESS DURATION (ms)</Label>
+              <div className="flex gap-2 items-center">
+                <Input
+                  type="number"
+                  min="50"
+                  max="2000"
+                  step="50"
+                  value={manualPressDuration}
+                  onChange={(e) => {
+                    const value = parseInt(e.target.value, 10)
+                    if (!isNaN(value) && value >= 50 && value <= 2000) {
+                      setManualPressDuration(value)
+                      localStorage.setItem('manual_press_duration_ms', value.toString())
+                      // Dispatch custom event for same-window updates
+                      window.dispatchEvent(new Event('manualPressDurationChanged'))
+                    }
+                  }}
+                  className="bg-neutral-800 border-neutral-700 text-white"
+                />
+                <span className="text-xs text-neutral-500 whitespace-nowrap">ms</span>
+              </div>
+              <p className="text-xs text-neutral-500 mt-1">
+                How long each button press lasts (50-2000ms)
+              </p>
             </div>
           </CardContent>
         </Card>
