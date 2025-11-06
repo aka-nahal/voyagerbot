@@ -10,13 +10,14 @@ import { getConfig, updateConfig, type Config } from "@/lib/robot-api"
 import { toast } from "sonner"
 import { getNetworkIP } from "@/lib/network-utils"
 import { Copy, Check } from "lucide-react"
+import { getStoredIpAddress, setStoredIpAddress, validateIpAddress, formatIpAddress, getBackendUrl } from "@/lib/ip-storage"
 
 export default function SettingsPage() {
   const { connected, updateSettings, socketUrl, setBackendUrl } = useRobotSocket()
   const [config, setConfig] = useState<Config | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [backendIp, setBackendIp] = useState('http://10.111.22.6:8000')
+  const [backendIp, setBackendIp] = useState('')
   const [savingIp, setSavingIp] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [localIp, setLocalIp] = useState<string | null>(null)
@@ -25,11 +26,15 @@ export default function SettingsPage() {
 
   useEffect(() => {
     setMounted(true)
-    setBackendIp(socketUrl)
-  }, [socketUrl])
+  }, [])
 
   useEffect(() => {
     if (mounted) {
+      // Load stored IP address
+      const storedIp = getStoredIpAddress()
+      if (storedIp) {
+        setBackendIp(storedIp)
+      }
       loadConfig()
       // Get local IP for network access info
       getNetworkIP().then((ip) => {
@@ -126,40 +131,45 @@ export default function SettingsPage() {
   const handleSaveBackendIp = async () => {
     setSavingIp(true)
     try {
-      // Validate URL
+      // Validate IP address
       if (!backendIp.trim()) {
-        toast.error("Backend URL cannot be empty")
+        toast.error("IP address cannot be empty")
         return
       }
 
-      // Add protocol if missing
-      let url = backendIp.trim()
-      if (!url.startsWith('http://') && !url.startsWith('https://')) {
-        url = `http://${url}`
+      const cleaned = formatIpAddress(backendIp)
+      if (!validateIpAddress(cleaned)) {
+        toast.error("Invalid IP address format (e.g., 192.168.1.100)")
+        return
       }
 
-      // Validate URL format
+      // Test connection
+      const url = getBackendUrl(cleaned)
       try {
-        new URL(url)
-      } catch {
-        toast.error("Invalid URL format. Use: http://192.168.1.100:8000")
+        const response = await fetch(`${url}/api/health`, {
+          method: 'GET',
+          signal: AbortSignal.timeout(5000),
+        })
+        if (!response.ok) {
+          throw new Error(`Connection failed: ${response.status}`)
+        }
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Failed to connect. Please check the IP address.")
+        setSavingIp(false)
         return
       }
 
+      // Save IP and update connection
+      setStoredIpAddress(cleaned)
       setBackendUrl(url)
-      toast.success("Backend URL updated. Reconnecting...")
+      toast.success("IP address updated. Reconnecting...")
       
-      // Give it a moment to reconnect
+      // Reload page to ensure everything reinitializes
       setTimeout(() => {
-        if (connected) {
-          toast.success("Successfully connected to backend")
-        } else {
-          toast.warning("Connection attempt in progress. Check connection status.")
-        }
-      }, 2000)
+        window.location.reload()
+      }, 1000)
     } catch (error) {
-      toast.error(`Failed to update backend URL: ${error instanceof Error ? error.message : 'Unknown error'}`)
-    } finally {
+      toast.error(`Failed to update IP address: ${error instanceof Error ? error.message : 'Unknown error'}`)
       setSavingIp(false)
     }
   }
@@ -193,25 +203,26 @@ export default function SettingsPage() {
           </CardHeader>
           <CardContent className="pt-4 px-4 py-4 space-y-4">
             <div>
-              <Label className="text-xs text-neutral-400 uppercase mb-2 block">Backend URL</Label>
+              <Label className="text-xs text-neutral-400 uppercase mb-2 block">Raspberry Pi IP Address</Label>
               <div className="flex gap-2">
                 <Input
                   type="text"
                   value={backendIp}
                   onChange={(e) => setBackendIp(e.target.value)}
-                  placeholder="http://192.168.1.100:8000"
-                  className="bg-neutral-800 border-neutral-700 text-white flex-1"
+                  placeholder="192.168.1.100"
+                  className="bg-neutral-800 border-neutral-700 text-white font-mono flex-1"
+                  disabled={savingIp}
                 />
                 <Button
                   onClick={handleSaveBackendIp}
-                  disabled={savingIp || backendIp === socketUrl}
+                  disabled={savingIp || !backendIp.trim()}
                   className="bg-orange-500 hover:bg-orange-600 text-white whitespace-nowrap"
                 >
-                  {savingIp ? "SAVING..." : "CONNECT"}
+                  {savingIp ? "Saving..." : "Save"}
                 </Button>
               </div>
               <p className="text-xs text-neutral-500 mt-1">
-                Example: http://192.168.1.100:8000 or just 192.168.1.100:8000
+                Enter the IP address of your Raspberry Pi robot (e.g., 192.168.1.100)
               </p>
             </div>
             <div className="flex items-center justify-between pt-2 border-t border-neutral-700">

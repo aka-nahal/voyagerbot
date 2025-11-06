@@ -1,21 +1,8 @@
 "use client"
 
-import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, useCallback, useRef, ReactNode } from 'react'
 import { io, Socket } from 'socket.io-client'
-
-const DEFAULT_SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://10.111.22.6:8000'
-const STORAGE_KEY = 'robot_backend_url'
-
-function getStoredBackendUrl(): string {
-  if (typeof window === 'undefined') return DEFAULT_SOCKET_URL
-  const stored = localStorage.getItem(STORAGE_KEY)
-  return stored || DEFAULT_SOCKET_URL
-}
-
-function setStoredBackendUrl(url: string): void {
-  if (typeof window === 'undefined') return
-  localStorage.setItem(STORAGE_KEY, url)
-}
+import { getStoredIpAddress, getBackendUrl, setStoredIpAddress } from './ip-storage'
 
 interface TrackingData {
   marker_detected: boolean
@@ -90,32 +77,36 @@ export function RobotSocketProvider({ children }: { children: ReactNode }) {
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null)
   const [currentFrame, setCurrentFrame] = useState<string | null>(null)
   const [fps, setFps] = useState(0)
-  const [socketUrl, setSocketUrl] = useState<string>(DEFAULT_SOCKET_URL)
+  const [socketUrl, setSocketUrl] = useState<string>('')
   const [mounted, setMounted] = useState(false)
+  const currentUrlRef = useRef<string>('')
 
-  // Handle hydration - only read from localStorage after mount
+  // Handle hydration
   useEffect(() => {
     setMounted(true)
-    const stored = localStorage.getItem(STORAGE_KEY)
-    if (stored) {
-      setSocketUrl(stored)
-    }
-  }, [])
-
-  // Listen for storage changes (when IP is updated in another tab)
-  useEffect(() => {
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEY && e.newValue) {
-        setSocketUrl(e.newValue)
-      }
-    }
-    window.addEventListener('storage', handleStorageChange)
-    return () => window.removeEventListener('storage', handleStorageChange)
   }, [])
 
   useEffect(() => {
     // Don't connect until after hydration
     if (!mounted) return
+
+    const storedIp = getStoredIpAddress()
+    if (!storedIp) {
+      // No IP address stored, don't connect yet
+      setSocketUrl('')
+      currentUrlRef.current = ''
+      return
+    }
+
+    const url = getBackendUrl(storedIp)
+    
+    // Skip if already connected to this URL
+    if (currentUrlRef.current === url && socket?.connected) {
+      return
+    }
+
+    setSocketUrl(url)
+    currentUrlRef.current = url
 
     // Disconnect existing socket if URL changes
     if (socket) {
@@ -125,15 +116,16 @@ export function RobotSocketProvider({ children }: { children: ReactNode }) {
       setConnected(false)
     }
 
-    const url = socketUrl || DEFAULT_SOCKET_URL
     console.log('Initializing Socket.IO connection to:', url)
     const newSocket = io(url, {
-      transports: ['websocket', 'polling'],
+      transports: ['polling', 'websocket'], // Try polling first on Android
       reconnection: true,
       reconnectionDelay: 1000,
-      reconnectionAttempts: 10,
-      timeout: 20000,
+      reconnectionAttempts: 20,
+      timeout: 30000,
       forceNew: true,
+      autoConnect: true,
+      upgrade: true,
     })
 
     newSocket.on('connect', () => {
@@ -228,7 +220,7 @@ export function RobotSocketProvider({ children }: { children: ReactNode }) {
     return () => {
       newSocket.close()
     }
-  }, [socketUrl, mounted])
+  }, [mounted, socketUrl])
 
   const sendManualControl = useCallback(
     (command: 'forward' | 'backward' | 'left' | 'right' | 'stop', speed = 75) => {
@@ -295,19 +287,23 @@ export function RobotSocketProvider({ children }: { children: ReactNode }) {
   )
 
   const setBackendUrl = useCallback((url: string) => {
-    // Validate URL format
-    try {
-      const urlObj = new URL(url)
-      if (!urlObj.protocol.startsWith('http')) {
-        throw new Error('URL must start with http:// or https://')
+    // This will trigger a reconnection with the new URL
+    // The URL should be in format: http://ip:port
+    const ipMatch = url.match(/http:\/\/([^:]+)/)
+    if (ipMatch) {
+      const ip = ipMatch[1]
+      setStoredIpAddress(ip)
+      // Disconnect existing socket
+      if (socket) {
+        socket.disconnect()
+        setSocket(null)
+        setConnected(false)
       }
-      setStoredBackendUrl(url)
+      // Update URL and ref which will trigger useEffect to reconnect
+      currentUrlRef.current = ''
       setSocketUrl(url)
-    } catch (error) {
-      console.error('Invalid URL:', error)
-      throw error
     }
-  }, [])
+  }, [socket])
 
   return (
     <RobotSocketContext.Provider

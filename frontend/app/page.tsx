@@ -1,16 +1,36 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Menu, Video, Gauge, Settings, Wifi as WiFi, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import RobotControlPage from "./robot-control/page"
 import TelemetryPage from "./telemetry/page"
 import SettingsPage from "./settings/page"
+import { IpAddressDialog } from "@/components/ip-address-dialog"
+import { getStoredIpAddress } from "@/lib/ip-storage"
 
 export default function VogayerBotDashboard() {
   const [activeSection, setActiveSection] = useState("control")
   const [menuOpen, setMenuOpen] = useState(false)
   const [connectionStatus, setConnectionStatus] = useState("connected")
+  const [showIpDialog, setShowIpDialog] = useState(false)
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+    // Check if IP address is stored on mount
+    const storedIp = getStoredIpAddress()
+    if (!storedIp) {
+      setShowIpDialog(true)
+    }
+  }, [])
+
+  const handleIpConnect = (ip: string) => {
+    setShowIpDialog(false)
+    // The socket will automatically reconnect with the new IP
+    // Force a page reload to ensure everything reinitializes
+    window.location.reload()
+  }
 
   const navItems = [
     { id: "control", icon: Video, label: "CONTROL" },
@@ -18,8 +38,13 @@ export default function VogayerBotDashboard() {
     { id: "settings", icon: Settings, label: "SETTINGS" },
   ]
 
+  if (!mounted) {
+    return null
+  }
+
   return (
     <div className="flex flex-col h-dvh bg-black">
+      <IpAddressDialog open={showIpDialog} onConnect={handleIpConnect} />
       <header className="bg-neutral-900 border-b border-neutral-700 px-4 py-3 flex items-center justify-between sticky top-0 z-40">
         <div className="flex-1">
           <h1 className="text-orange-500 font-bold text-base tracking-wider">VOGAYER</h1>

@@ -2,13 +2,14 @@
  * REST API client for robot backend.
  */
 
-const DEFAULT_API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://10.111.22.6:8000'
-const STORAGE_KEY = 'robot_backend_url'
+import { getStoredIpAddress, getBackendUrl } from './ip-storage'
 
 function getApiBaseUrl(): string {
-  if (typeof window === 'undefined') return DEFAULT_API_URL
-  const stored = localStorage.getItem(STORAGE_KEY)
-  return stored || DEFAULT_API_URL
+  const storedIp = getStoredIpAddress()
+  if (!storedIp) {
+    throw new Error('Raspberry Pi IP address not configured. Please set it in settings.')
+  }
+  return getBackendUrl(storedIp)
 }
 
 export interface SystemStatus {
