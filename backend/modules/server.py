@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 class CommunicationServer:
     """WebSocket and REST API server."""
     
-    def __init__(self, config, telemetry_monitor, motor_controller, navigation_controller):
+    def __init__(self, config, telemetry_monitor, motor_controller, navigation_controller, color_tracker):
         """
         Initialize communication server.
         
@@ -30,11 +30,14 @@ class CommunicationServer:
             telemetry_monitor: TelemetryMonitor instance
             motor_controller: MotorController instance
             navigation_controller: NavigationController instance
+            color_tracker: ColorTracker instance
         """
         self.config = config
         self.telemetry_monitor = telemetry_monitor
         self.motor_controller = motor_controller
         self.navigation_controller = navigation_controller
+        self.color_tracker = color_tracker
+        logger.info(f"Server initialized with tracker: {color_tracker.get_current_color_display_name()}")
         
         # FastAPI app
         self.app = FastAPI(title="Robot Control API")
@@ -76,6 +79,8 @@ class CommunicationServer:
             return {
                 "mode": self.navigation_controller.mode,
                 "state": self.navigation_controller.get_state(),
+                "tracking_color": self.color_tracker.get_current_color(),
+                "tracking_color_display": self.color_tracker.get_current_color_display_name(),
                 "connected_clients": len(self.connected_clients),
                 "motor_status": self.motor_controller.get_status(),
                 "telemetry": self.telemetry_monitor.collect_metrics()
@@ -84,6 +89,10 @@ class CommunicationServer:
         @self.app.get("/api/config")
         async def get_config():
             """Get all configuration parameters."""
+            current_color_config = self.config.AVAILABLE_COLORS.get(
+                self.color_tracker.get_current_color(),
+                {}
+            )
             return {
                 "camera": {
                     "width": self.config.CAMERA_WIDTH,
@@ -91,10 +100,11 @@ class CommunicationServer:
                     "fps": self.config.CAMERA_FPS
                 },
                 "tracking": {
-                    "hsv_min": self.config.HSV_MIN,
-                    "hsv_max": self.config.HSV_MAX,
+                    "hsv_min": current_color_config.get('hsv_min', []),
+                    "hsv_max": current_color_config.get('hsv_max', []),
                     "min_blob_area": self.config.MIN_BLOB_AREA,
-                    "target_distance_cm": self.config.TARGET_DISTANCE_CM
+                    "target_distance_cm": self.config.TARGET_DISTANCE_CM,
+                    "current_color": self.color_tracker.get_current_color()
                 },
                 "motor": {
                     "max_speed": self.config.MAX_SPEED,
@@ -130,6 +140,25 @@ class CommunicationServer:
                 "status": "healthy",
                 "uptime": time.time() - self.telemetry_monitor.start_time,
                 "timestamp": time.time()
+            }
+        
+        @self.app.get("/api/colors")
+        async def get_available_colors():
+            """Get list of available tracking colors."""
+            colors_list = []
+            for key, value in self.config.AVAILABLE_COLORS.items():
+                colors_list.append({
+                    "key": key,
+                    "name": value['display_name'],
+                    "emoji": value.get('emoji', ''),
+                    "hsv_min": value['hsv_min'],
+                    "hsv_max": value['hsv_max']
+                })
+            
+            return {
+                "colors": colors_list,
+                "current": self.color_tracker.get_current_color(),
+                "current_display": self.color_tracker.get_current_color_display_name()
             }
         
         @self.app.post("/api/calibrate/distance")
@@ -297,6 +326,64 @@ class CommunicationServer:
                 'message': 'Emergency stop activated',
                 'timestamp': time.time()
             })
+        
+        @self.sio.on('change_color')
+        async def handle_color_change(sid, data):
+            """Handle color change request from client."""
+            try:
+                logger.info(f"🎨 Color change request from {sid}: {data}")
+                
+                # Validate request
+                if not isinstance(data, dict):
+                    await self.sio.emit('error', {
+                        'message': 'Invalid request format'
+                    }, room=sid)
+                    return
+                
+                color_name = data.get('color')
+                if not color_name:
+                    await self.sio.emit('error', {
+                        'message': 'Color name required'
+                    }, room=sid)
+                    return
+                
+                # Validate color exists
+                if color_name not in self.config.AVAILABLE_COLORS:
+                    available = list(self.config.AVAILABLE_COLORS.keys())
+                    await self.sio.emit('error', {
+                        'message': f'Invalid color: {color_name}. Available: {available}'
+                    }, room=sid)
+                    return
+                
+                # Change color in tracker
+                success = self.color_tracker.set_color(color_name)
+                
+                if success:
+                    color_config = self.config.AVAILABLE_COLORS[color_name]
+                    display_name = color_config['display_name']
+                    emoji = color_config.get('emoji', '')
+                    
+                    # Broadcast to ALL connected clients (not just requester)
+                    await self.sio.emit('color_changed', {
+                        'color': color_name,
+                        'display_name': display_name,
+                        'emoji': emoji,
+                        'full_display': f"{emoji} {display_name}" if emoji else display_name,
+                        'timestamp': time.time(),
+                        'changed_by': sid
+                    })
+                    
+                    logger.info(f"✓ Color changed to {emoji} {display_name} (by {sid})")
+                else:
+                    await self.sio.emit('error', {
+                        'message': f'Failed to change color to: {color_name}'
+                    }, room=sid)
+                    
+            except Exception as e:
+                logger.error(f"❌ Color change error: {e}", exc_info=True)
+                await self.sio.emit('error', {
+                    'message': f'Server error: {str(e)}'
+                }, room=sid)
         
         @self.sio.on('settings_update')
         async def handle_settings_update(sid, data):

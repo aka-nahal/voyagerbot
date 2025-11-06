@@ -48,6 +48,20 @@ interface VideoFrame {
   frame_number: number
 }
 
+interface ColorInfo {
+  key: string
+  name: string
+  emoji: string
+  hsv_min: number[]
+  hsv_max: number[]
+}
+
+interface ColorsResponse {
+  colors: ColorInfo[]
+  current: string
+  current_display: string
+}
+
 interface RobotSocketContextValue {
   socket: Socket | null
   connected: boolean
@@ -57,6 +71,8 @@ interface RobotSocketContextValue {
   currentFrame: string | null
   fps: number
   socketUrl: string
+  availableColors: ColorInfo[]
+  currentColor: string | null
   setBackendUrl: (url: string) => void
   
   // Commands
@@ -65,6 +81,8 @@ interface RobotSocketContextValue {
   sendAutoCommand: (action: 'start_following' | 'stop_following') => void
   emergencyStop: () => void
   updateSettings: (category: string, params: Record<string, unknown>) => void
+  changeColor: (color: string) => void
+  fetchColors: () => Promise<void>
 }
 
 const RobotSocketContext = createContext<RobotSocketContextValue | null>(null)
@@ -78,6 +96,8 @@ export function RobotSocketProvider({ children }: { children: ReactNode }) {
   const [currentFrame, setCurrentFrame] = useState<string | null>(null)
   const [fps, setFps] = useState(0)
   const [socketUrl, setSocketUrl] = useState<string>('')
+  const [availableColors, setAvailableColors] = useState<ColorInfo[]>([])
+  const [currentColor, setCurrentColor] = useState<string | null>(null)
   const [mounted, setMounted] = useState(false)
   const currentUrlRef = useRef<string>('')
 
@@ -215,6 +235,15 @@ export function RobotSocketProvider({ children }: { children: ReactNode }) {
       console.log('Mode changed to:', data.mode)
     })
 
+    newSocket.on('color_changed', (data: { color: string; display_name: string; emoji: string; full_display: string }) => {
+      console.log('🎨 Color changed to:', data.full_display)
+      setCurrentColor(data.color)
+    })
+
+    newSocket.on('error', (data: { message: string }) => {
+      console.error('❌ Socket error:', data.message)
+    })
+
     setSocket(newSocket)
 
     return () => {
@@ -286,6 +315,42 @@ export function RobotSocketProvider({ children }: { children: ReactNode }) {
     [socket, connected]
   )
 
+  const changeColor = useCallback(
+    (color: string) => {
+      if (!socket || !connected) return
+      console.log('🎨 Changing color to:', color)
+      socket.emit('change_color', { color })
+    },
+    [socket, connected]
+  )
+
+  const fetchColors = useCallback(async () => {
+    if (!connected) return
+    
+    try {
+      const storedIp = getStoredIpAddress()
+      if (!storedIp) return
+      
+      const apiUrl = `http://${storedIp}:8000`
+      const response = await fetch(`${apiUrl}/api/colors`)
+      if (response.ok) {
+        const data: ColorsResponse = await response.json()
+        setAvailableColors(data.colors)
+        setCurrentColor(data.current)
+        console.log('🎨 Loaded colors:', data.colors.length, 'Current:', data.current_display)
+      }
+    } catch (error) {
+      console.error('❌ Failed to fetch colors:', error)
+    }
+  }, [connected])
+
+  // Fetch colors when connected
+  useEffect(() => {
+    if (connected) {
+      fetchColors()
+    }
+  }, [connected, fetchColors])
+
   const setBackendUrl = useCallback((url: string) => {
     // This will trigger a reconnection with the new URL
     // The URL should be in format: http://ip:port
@@ -316,12 +381,16 @@ export function RobotSocketProvider({ children }: { children: ReactNode }) {
         currentFrame,
         fps,
         socketUrl,
+        availableColors,
+        currentColor,
         setBackendUrl,
         sendManualControl,
         changeMode,
         sendAutoCommand,
         emergencyStop,
         updateSettings,
+        changeColor,
+        fetchColors,
       }}
     >
       {children}

@@ -202,21 +202,25 @@ class NavigationController:
         
         current_time = time.time()
         
-        # Handle state transitions
+        # Handle state transitions - lock onto marker quickly
         if tracking_data and tracking_data.get('detected'):
-            # Marker detected
+            # Marker detected - lock on immediately
             if self.state == State.SEARCHING:
                 self.set_state(State.LOCKED)
                 self.marker_detected_count = 1
+                logger.info("🔒 Marker detected - locking on")
             elif self.state == State.LOCKED:
                 self.marker_detected_count += 1
-                if self.marker_detected_count >= 3:
+                # Lock faster - only need 2 frames instead of 3
+                if self.marker_detected_count >= 2:
                     self.set_state(State.FOLLOWING)
+                    logger.info("✅ Locked onto marker - starting to follow")
             elif self.state == State.FOLLOWING:
                 self.marker_lost_time = None
             elif self.state == State.LOST:
                 self.set_state(State.FOLLOWING)
                 self.marker_lost_time = None
+                logger.info("🔍 Marker found again - resuming follow")
         else:
             # Marker not detected
             if self.state == State.FOLLOWING:
@@ -243,17 +247,21 @@ class NavigationController:
             return {'left_speed': 0, 'right_speed': 0, 'timestamp': current_time}
     
     def _search_behavior(self) -> Dict:
-        """Generate motor command for search behavior."""
+        """Generate motor command for search behavior - rotate left to find marker."""
         current_time = time.time()
+        # Use "left" command pattern from frontend: (speed, speed) → turns left
         return {
             'left_speed': self.config.SEARCH_ROTATION_SPEED,
-            'right_speed': -self.config.SEARCH_ROTATION_SPEED,
+            'right_speed': self.config.SEARCH_ROTATION_SPEED,
             'timestamp': current_time
         }
     
     def _following_behavior(self, tracking_data: Optional[Dict]) -> Dict:
         """
         Generate motor command for following behavior.
+        Based on FRIDAY robot approach: simple position-based control.
+        
+        Reference: https://github.com/farooqueesamiya/FRIDAY-The-Object-Following-Robot
         
         Args:
             tracking_data: Tracking data with marker position and distance
@@ -265,72 +273,115 @@ class NavigationController:
             return {'left_speed': 0, 'right_speed': 0, 'timestamp': time.time()}
         
         current_time = time.time()
-        dt = 0.033  # Assume ~30 FPS
         
         # Extract tracking data
         centroid = tracking_data.get('centroid')
         distance_cm = tracking_data.get('distance_cm')
+        blob_area = tracking_data.get('blob_area', 0)
         
         if centroid is None or distance_cm is None:
             return {'left_speed': 0, 'right_speed': 0, 'timestamp': current_time}
         
-        # Safety check: stop if too close
-        if distance_cm < self.config.MIN_SAFE_DISTANCE_CM:
-            logger.warning(f"Too close ({distance_cm:.1f}cm) - stopping")
+        # Stop if reached target distance (20cm) - FRIDAY approach: stop when close enough
+        if distance_cm <= self.config.MIN_SAFE_DISTANCE_CM:
+            logger.info(f"✅ Reached target distance ({distance_cm:.1f}cm <= {self.config.MIN_SAFE_DISTANCE_CM}cm) - stopping")
             return {'left_speed': 0, 'right_speed': 0, 'timestamp': current_time}
         
         # Ignore if too far
         if distance_cm > self.config.MAX_TRACKING_DISTANCE_CM:
             return {'left_speed': 0, 'right_speed': 0, 'timestamp': current_time}
         
-        # Calculate horizontal error (centering)
+        # FRIDAY approach: Divide frame into zones (left, center, right)
+        # Based on object position, decide movement direction
         center_x = self.config.CAMERA_WIDTH / 2
-        error_x = centroid[0] - center_x
-        error_x_normalized = error_x / center_x  # Range: -1 to 1
+        frame_width = self.config.CAMERA_WIDTH
         
-        # Apply deadzone
-        if abs(error_x) < self.config.CENTER_DEADZONE:
-            error_x_normalized = 0.0
+        # Define zones (FRIDAY uses simple left/center/right zones)
+        left_zone = frame_width * 0.4   # Left 40% of frame
+        right_zone = frame_width * 0.6  # Right 40% of frame (center is 40-60%)
         
-        # Calculate distance error
-        error_distance = distance_cm - self.config.TARGET_DISTANCE_CM
+        marker_x = centroid[0]
         
-        # Apply deadzone
-        if abs(error_distance) < self.config.DISTANCE_DEADZONE:
-            error_distance = 0.0
-        
-        # Run PID controllers
-        steering_adjustment = self.centering_pid.update(error_x_normalized, dt)
-        speed_adjustment = self.distance_pid.update(error_distance, dt)
-        
-        # Calculate base speed from distance
-        if distance_cm > self.config.TARGET_DISTANCE_CM + 20:
-            base_speed = 70
-        elif distance_cm > self.config.TARGET_DISTANCE_CM + 5:
-            base_speed = 50
-        elif distance_cm < self.config.TARGET_DISTANCE_CM - 10:
-            base_speed = 20
+        # FRIDAY approach: Calculate speed based on distance (blob area)
+        # Larger blob = closer = slower speed, Smaller blob = farther = faster speed
+        # Speed inversely proportional to blob area
+        if blob_area > 0:
+            # Normalize blob area to get speed (larger area = slower)
+            # Use distance directly for speed calculation
+            if distance_cm > 100:
+                base_speed = 70
+            elif distance_cm > 60:
+                base_speed = 60
+            elif distance_cm > 40:
+                base_speed = 50
+            elif distance_cm > 30:
+                base_speed = 40
+            elif distance_cm > 25:
+                base_speed = 30
+            else:
+                base_speed = 20  # Very close, slow down
         else:
-            base_speed = 50
+            base_speed = 50  # Default speed
         
-        # Apply speed adjustment
-        base_speed += speed_adjustment
+        # Use EXACT same motor control logic as frontend controls
+        # Frontend control patterns (from server.py manual_control handler):
+        # - forward: (-speed, speed) → goes forward
+        # - backward: (speed, -speed) → goes backward  
+        # - left: (speed, speed) → turns left
+        # - right: (-speed, -speed) → turns right
         
-        # Apply steering
-        left_speed = base_speed + steering_adjustment
-        right_speed = base_speed - steering_adjustment
+        # For following: Always move FORWARD, but adjust steering based on marker position
+        # When marker is LEFT → reduce left motor speed (turn left while moving forward)
+        # When marker is RIGHT → reduce right motor speed (turn right while moving forward)
+        # When marker is CENTER → go straight forward
         
-        # Clamp to valid range
+        # Start with forward movement pattern: (-speed, speed)
+        forward_left = -base_speed
+        forward_right = base_speed
+        
+        # Calculate steering adjustment based on how far from center
+        center_x = self.config.CAMERA_WIDTH / 2
+        error_x = marker_x - center_x  # Positive = right, Negative = left
+        max_error = center_x  # Maximum possible error
+        
+        # Steering factor: 0.0 (no steering) to 0.5 (strong steering)
+        steering_factor = min(0.5, abs(error_x) / max_error)
+        
+        if marker_x < left_zone:
+            # Object on LEFT - reduce left motor speed to turn left while moving forward
+            # forward_left becomes less negative (slower), forward_right stays same
+            left_speed = int(forward_left * (1.0 - steering_factor * 0.7))  # Reduce left motor
+            right_speed = forward_right
+            command_type = "FORWARD_LEFT"
+            logger.debug(f"LEFT zone: marker_x={marker_x:.0f}, error={error_x:.0f}, steering={steering_factor:.2f}")
+        elif marker_x > right_zone:
+            # Object on RIGHT - reduce right motor speed to turn right while moving forward
+            # forward_right becomes less positive (slower), forward_left stays same
+            left_speed = forward_left
+            right_speed = int(forward_right * (1.0 - steering_factor * 0.7))  # Reduce right motor
+            command_type = "FORWARD_RIGHT"
+            logger.debug(f"RIGHT zone: marker_x={marker_x:.0f}, error={error_x:.0f}, steering={steering_factor:.2f}")
+        else:
+            # Object in CENTER - go straight forward
+            left_speed = forward_left
+            right_speed = forward_right
+            command_type = "FORWARD"
+            logger.debug(f"CENTER zone: marker_x={marker_x:.0f}, going straight")
+        
+        # Clamp speeds to valid range
         max_speed = self.config.AUTO_MAX_SPEED
-        left_speed = max(-max_speed, min(max_speed, left_speed))
-        right_speed = max(-max_speed, min(max_speed, right_speed))
+        left_speed = max(-max_speed, min(max_speed, int(left_speed)))
+        right_speed = max(-max_speed, min(max_speed, int(right_speed)))
         
-        # Store command
+        # Store command (NO SWAP - use direct values like frontend does)
         command = {
             'left_speed': int(left_speed),
             'right_speed': int(right_speed),
             'timestamp': current_time
         }
+        
+        logger.info(f"🎯 Following: marker_x={marker_x:.0f}, distance={distance_cm:.1f}cm, "
+                   f"zone={command_type}, L={left_speed}, R={right_speed}")
         
         self.last_motor_command = command
         return command

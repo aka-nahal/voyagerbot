@@ -17,8 +17,8 @@ class ColorTracker:
     
     def __init__(
         self,
-        hsv_min: list[int],
-        hsv_max: list[int],
+        color_name: str,
+        available_colors: dict,
         min_area: int,
         max_area: int,
         distance_calibration_factor: float,
@@ -28,15 +28,23 @@ class ColorTracker:
         Initialize color tracker.
         
         Args:
-            hsv_min: Minimum HSV values [H, S, V]
-            hsv_max: Maximum HSV values [H, S, V]
+            color_name: Initial color key (e.g., 'orange', 'blue')
+            available_colors: Dictionary of available color configurations
             min_area: Minimum blob area in pixels
             max_area: Maximum blob area in pixels
             distance_calibration_factor: Calibration factor for distance estimation
             known_marker_width_cm: Known marker width in cm for calibration
         """
-        self.hsv_min = np.array(hsv_min)
-        self.hsv_max = np.array(hsv_max)
+        self.available_colors = available_colors
+        self.current_color = color_name
+        
+        # Set initial color (this will set self.hsv_min and self.hsv_max)
+        if not self.set_color(color_name):
+            # Fallback to first available color if invalid
+            fallback = list(available_colors.keys())[0]
+            logger.warning(f"Invalid color '{color_name}', using '{fallback}'")
+            self.set_color(fallback)
+        
         self.min_area = min_area
         self.max_area = max_area
         self.distance_calibration_factor = distance_calibration_factor
@@ -48,6 +56,53 @@ class ColorTracker:
         # Previous detection for stability check
         self.prev_centroid: Optional[Tuple[int, int]] = None
         self.stable_detections = 0
+    
+    def set_color(self, color_name: str) -> bool:
+        """
+        Change tracking color dynamically.
+        
+        Args:
+            color_name: Color key from available_colors dict
+            
+        Returns:
+            True if color changed successfully, False if invalid color
+        """
+        if color_name not in self.available_colors:
+            logger.error(f"❌ Invalid color: '{color_name}'. Available: {list(self.available_colors.keys())}")
+            return False
+        
+        color_config = self.available_colors[color_name]
+        self.hsv_min = np.array(color_config['hsv_min'])
+        self.hsv_max = np.array(color_config['hsv_max'])
+        self.current_color = color_name
+        
+        # Reset stability tracking when color changes
+        self.prev_centroid = None
+        self.stable_detections = 0
+        
+        logger.info(f"✓ Tracking color changed to: {color_config['display_name']} {color_config.get('emoji', '')}")
+        return True
+    
+    def get_current_color(self) -> str:
+        """
+        Get current tracking color.
+        
+        Returns:
+            Current color key (e.g., 'orange', 'blue')
+        """
+        return self.current_color
+    
+    def get_current_color_display_name(self) -> str:
+        """
+        Get display name of current color.
+        
+        Returns:
+            Display name with emoji (e.g., '🟠 Orange')
+        """
+        color_config = self.available_colors.get(self.current_color, {})
+        emoji = color_config.get('emoji', '')
+        name = color_config.get('display_name', self.current_color)
+        return f"{emoji} {name}" if emoji else name
         
     def detect(self, frame: np.ndarray) -> Dict:
         """
@@ -77,9 +132,10 @@ class ColorTracker:
             # Color threshold
             mask = cv2.inRange(hsv, self.hsv_min, self.hsv_max)
             
-            # Morphological operations to remove noise
-            mask = cv2.erode(mask, self.kernel, iterations=1)
-            mask = cv2.dilate(mask, self.kernel, iterations=2)
+            # Morphological operations to remove noise (improved based on reference)
+            # Erode to remove small noise, then dilate to restore object size
+            mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, self.kernel, iterations=1)
+            mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, self.kernel, iterations=2)
             
             # Find contours
             contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -100,18 +156,22 @@ class ColorTracker:
                 self.stable_detections = 0
                 return self._empty_result()
             
-            # Select largest contour
+            # Select largest contour (most likely to be the target object)
+            # Reference repo approach: use largest blob as primary target
             largest_contour = max(valid_contours, key=cv2.contourArea)
             area = cv2.contourArea(largest_contour)
             
-            # Calculate moments for centroid
+            # Calculate moments for centroid (reference: uses moments for accurate center)
             M = cv2.moments(largest_contour)
             if M["m00"] == 0:
                 return self._empty_result()
             
+            # Calculate centroid coordinates
             cx = int(M["m10"] / M["m00"])
             cy = int(M["m01"] / M["m00"])
             centroid = (cx, cy)
+            
+            logger.debug(f"Detected {self.current_color}: centroid=({cx}, {cy}), area={area:.0f}px")
             
             # Calculate bounding box
             x, y, w, h = cv2.boundingRect(largest_contour)

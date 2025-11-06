@@ -51,13 +51,14 @@ class RobotController:
         )
         
         self.tracker = ColorTracker(
-            config.HSV_MIN,
-            config.HSV_MAX,
+            config.DEFAULT_TRACKING_COLOR,
+            config.AVAILABLE_COLORS,
             config.MIN_BLOB_AREA,
             config.MAX_BLOB_AREA,
             config.DISTANCE_CALIBRATION_FACTOR,
             config.KNOWN_MARKER_WIDTH_CM
         )
+        logger.info(f"🎨 Tracker initialized: {self.tracker.get_current_color_display_name()}")
         
         self.navigator = NavigationController(config)
         
@@ -78,7 +79,8 @@ class RobotController:
             config,
             self.telemetry,
             self.motors,
-            self.navigator
+            self.navigator,
+            self.tracker  # Add tracker reference for color changes
         )
         
         # Queues for inter-thread communication
@@ -172,37 +174,13 @@ class RobotController:
                 # Record processing frame
                 self.telemetry.record_processing_frame()
                 
-                # Add frame to streaming queue (resize for streaming)
+                # Add frame to streaming queue (resize for streaming - RAW, no overlays)
                 if not self.streaming_queue.full():
                     stream_frame = cv2.resize(
                         frame,
                         (config.STREAM_WIDTH, config.STREAM_HEIGHT)
                     )
-                    
-                    # Draw tracking overlay
-                    if tracking_data.get('detected'):
-                        centroid = tracking_data.get('centroid')
-                        bbox = tracking_data.get('bounding_box')
-                        distance = tracking_data.get('distance_cm')
-                        
-                        if centroid:
-                            cv2.circle(stream_frame, centroid, 10, (0, 255, 0), 2)
-                        
-                        if bbox:
-                            x, y, w, h = bbox
-                            cv2.rectangle(stream_frame, (x, y), (x+w, y+h), (0, 255, 0), 2)
-                        
-                        if distance:
-                            cv2.putText(
-                                stream_frame,
-                                f"{distance:.1f}cm",
-                                (10, 30),
-                                cv2.FONT_HERSHEY_SIMPLEX,
-                                0.7,
-                                (0, 255, 0),
-                                2
-                            )
-                    
+                    # Send raw frame without any overlays
                     self.streaming_queue.put(stream_frame, timeout=0.1)
                 
                 # Maintain target FPS

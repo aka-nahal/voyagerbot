@@ -10,7 +10,7 @@ import ConnectionDebug from "@/components/connection-debug"
 import { useRobotSocket } from "@/lib/robot-socket"
 
 export default function RobotControlPage() {
-  const { changeMode, sendAutoCommand, motorStatus, telemetry, connected } = useRobotSocket()
+  const { changeMode, sendAutoCommand, motorStatus, telemetry, connected, availableColors, currentColor, changeColor } = useRobotSocket()
   const [mode, setMode] = useState<"manual" | "autonomous" | "patrol">("manual")
 
   const handleModeChange = (newMode: "manual" | "autonomous" | "patrol") => {
@@ -64,6 +64,38 @@ export default function RobotControlPage() {
                 {m.toUpperCase()}
               </Button>
             ))}
+          </CardContent>
+        </Card>
+
+        {/* Color Selector */}
+        <Card className="bg-neutral-900 border-neutral-700">
+          <CardHeader className="pb-3 border-b border-neutral-700 px-4 py-3">
+            <CardTitle className="text-xs md:text-sm font-medium text-neutral-300 tracking-wider">TRACKING COLOR</CardTitle>
+          </CardHeader>
+          <CardContent className="pt-3 px-4 py-4">
+            {availableColors.length > 0 ? (
+              <div className="grid grid-cols-3 gap-2">
+                {availableColors.map((color) => (
+                  <Button
+                    key={color.key}
+                    onClick={() => changeColor(color.key)}
+                    disabled={!connected}
+                    className={`text-xs py-2 h-auto ${
+                      currentColor === color.key
+                        ? "bg-orange-500 text-white hover:bg-orange-600 border-2 border-orange-400"
+                        : "bg-neutral-800 text-neutral-400 hover:bg-neutral-700 border-2 border-transparent"
+                    }`}
+                  >
+                    <span className="mr-1">{color.emoji}</span>
+                    {color.name}
+                  </Button>
+                ))}
+              </div>
+            ) : (
+              <div className="text-xs text-neutral-500 text-center py-2">
+                {connected ? "Loading colors..." : "Not connected"}
+              </div>
+            )}
           </CardContent>
         </Card>
 

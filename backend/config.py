@@ -13,9 +13,60 @@ STREAM_FPS = 15
 JPEG_QUALITY = 65
 
 # ===== TRACKING SETTINGS =====
-# Orange marker HSV range
-HSV_MIN = [5, 200, 200]
-HSV_MAX = [15, 255, 255]
+# Available tracking colors with HSV ranges
+AVAILABLE_COLORS = {
+    'orange': {
+        'hsv_min': [5, 150, 150],
+        'hsv_max': [20, 255, 255],
+        'display_name': 'Orange',
+        'emoji': '🟠'
+    },
+    'red': {
+        'hsv_min': [0, 120, 120],
+        'hsv_max': [10, 255, 255],
+        'display_name': 'Red',
+        'emoji': '🔴'
+    },
+    'blue': {
+        'hsv_min': [100, 100, 80],
+        'hsv_max': [130, 255, 255],
+        'display_name': 'Blue',
+        'emoji': '🔵'
+    },
+    'green': {
+        'hsv_min': [40, 80, 80],
+        'hsv_max': [85, 255, 255],
+        'display_name': 'Green',
+        'emoji': '🟢'
+    },
+    'yellow': {
+        'hsv_min': [20, 100, 100],
+        'hsv_max': [35, 255, 255],
+        'display_name': 'Yellow',
+        'emoji': '🟡'
+    },
+    'purple': {
+        'hsv_min': [130, 80, 80],
+        'hsv_max': [160, 255, 255],
+        'display_name': 'Purple',
+        'emoji': '🟣'
+    },
+    'black': {
+        'hsv_min': [0, 0, 0],
+        'hsv_max': [180, 255, 40],
+        'display_name': 'Black',
+        'emoji': '⚫'
+    },
+    'brown': {
+        'hsv_min': [5, 50, 30],
+        'hsv_max': [25, 200, 180],
+        'display_name': 'Brown',
+        'emoji': '🟤'
+    }
+}
+
+# Default tracking color on startup
+DEFAULT_TRACKING_COLOR = 'orange'
 
 # Detection parameters
 MIN_BLOB_AREA = 500          # Minimum pixels for valid marker
@@ -23,9 +74,9 @@ MAX_BLOB_AREA = 50000        # Maximum pixels (reject if too close)
 MARKER_LOST_TIMEOUT = 3.0    # Seconds before declaring marker lost
 
 # Distance estimation (calibrate these)
-TARGET_DISTANCE_CM = 125     # Ideal following distance
-MIN_SAFE_DISTANCE_CM = 50    # Stop if closer than this
-MAX_TRACKING_DISTANCE_CM = 300  # Ignore if farther than this
+TARGET_DISTANCE_CM = 125     # Ideal following distance (not used when following to 20cm)
+MIN_SAFE_DISTANCE_CM = 20    # Stop if closer than this (follow until 20cm)
+MAX_TRACKING_DISTANCE_CM = 500  # Ignore if farther than this (increased for better tracking)
 
 # Distance calculation constants (will be calibrated)
 DISTANCE_CALIBRATION_FACTOR = 15000  # Adjust based on real measurements
