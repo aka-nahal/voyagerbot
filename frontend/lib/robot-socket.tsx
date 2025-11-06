@@ -99,12 +99,31 @@ export function RobotSocketProvider({ children }: { children: ReactNode }) {
   const [availableColors, setAvailableColors] = useState<ColorInfo[]>([])
   const [currentColor, setCurrentColor] = useState<string | null>(null)
   const [mounted, setMounted] = useState(false)
+  const [ipChangeTrigger, setIpChangeTrigger] = useState(0)
   const currentUrlRef = useRef<string>('')
 
   // Handle hydration
   useEffect(() => {
     setMounted(true)
   }, [])
+
+  // Listen for IP address changes to trigger reconnection
+  useEffect(() => {
+    if (!mounted) return
+    
+    const checkIpChange = () => {
+      const storedIp = getStoredIpAddress()
+      const expectedUrl = storedIp ? getBackendUrl(storedIp) : ''
+      if (currentUrlRef.current !== expectedUrl) {
+        setIpChangeTrigger(prev => prev + 1)
+      }
+    }
+    
+    // Check periodically for IP changes
+    const interval = setInterval(checkIpChange, 500)
+    
+    return () => clearInterval(interval)
+  }, [mounted])
 
   useEffect(() => {
     // Don't connect until after hydration
@@ -249,7 +268,7 @@ export function RobotSocketProvider({ children }: { children: ReactNode }) {
     return () => {
       newSocket.close()
     }
-  }, [mounted, socketUrl])
+  }, [mounted, socketUrl, ipChangeTrigger])
 
   const sendManualControl = useCallback(
     (command: 'forward' | 'backward' | 'left' | 'right' | 'stop', speed = 75) => {

@@ -27,9 +27,8 @@ export default function VogayerBotDashboard() {
 
   const handleIpConnect = (ip: string) => {
     setShowIpDialog(false)
-    // The socket will automatically reconnect with the new IP
-    // Force a page reload to ensure everything reinitializes
-    window.location.reload()
+    // The socket will automatically reconnect with the new IP via useEffect
+    // No reload needed - the socket provider will detect the IP change
   }
 
   const navItems = [

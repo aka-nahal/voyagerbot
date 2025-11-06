@@ -112,7 +112,7 @@ export function IpAddressDialog({ open, onConnect }: IpAddressDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={() => {}}>
-      <DialogContent className="sm:max-w-md bg-neutral-900 border-neutral-700 text-white [&>button]:hidden">
+      <DialogContent className="w-[90vw] max-w-md bg-neutral-900 border-neutral-700 text-white [&>button]:hidden">
         <DialogHeader>
           <DialogTitle className="text-orange-500">Connect to Raspberry Pi</DialogTitle>
           <DialogDescription className="text-neutral-400">
