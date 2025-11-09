@@ -128,6 +128,11 @@ class NavigationController:
         self.stable_detection_frames = 0
         self.last_motor_command: Optional[Dict] = None
         
+        # Sideways movement tracking
+        self.last_marker_x: Optional[float] = None
+        self.last_marker_time: Optional[float] = None
+        self.last_horizontal_velocity: Optional[float] = None
+        
     def set_mode(self, mode: Literal['manual', 'auto']) -> None:
         """
         Set control mode.
@@ -183,6 +188,9 @@ class NavigationController:
         self.marker_lost_time = None
         self.last_tracking_data = None
         self.stable_detection_frames = 0
+        self.last_marker_x = None
+        self.last_marker_time = None
+        self.last_horizontal_velocity = None
     
     def update(self, tracking_data: Optional[Dict]) -> Dict:
         """
@@ -270,6 +278,10 @@ class NavigationController:
             Motor command dictionary
         """
         if not tracking_data or not tracking_data.get('detected'):
+            # Reset sideways tracking when marker lost
+            self.last_marker_x = None
+            self.last_marker_time = None
+            self.last_horizontal_velocity = None
             return {'left_speed': 0, 'right_speed': 0, 'timestamp': time.time()}
         
         current_time = time.time()
@@ -280,6 +292,10 @@ class NavigationController:
         blob_area = tracking_data.get('blob_area', 0)
         
         if centroid is None or distance_cm is None:
+            # Reset sideways tracking when invalid data
+            self.last_marker_x = None
+            self.last_marker_time = None
+            self.last_horizontal_velocity = None
             return {'left_speed': 0, 'right_speed': 0, 'timestamp': current_time}
         
         # Stop if reached target distance (20cm) - FRIDAY approach: stop when close enough
@@ -302,6 +318,37 @@ class NavigationController:
         
         marker_x = centroid[0]
         
+        # Detect sideways movement (horizontal velocity)
+        horizontal_velocity = 0.0
+        sideways_movement_threshold = 50.0  # pixels per second threshold for sideways movement
+        fast_sideways_threshold = 100.0  # pixels per second - object moving too fast, need faster response
+        sudden_movement_threshold = 100.0  # pixels per second^2 threshold for sudden acceleration
+        
+        if self.last_marker_x is not None and self.last_marker_time is not None:
+            dt = current_time - self.last_marker_time
+            if dt > 0:
+                dx = marker_x - self.last_marker_x
+                horizontal_velocity = abs(dx / dt)  # pixels per second
+        else:
+            # Initialize tracking
+            self.last_marker_x = marker_x
+            self.last_marker_time = current_time
+        
+        # Detect sudden movement (acceleration)
+        is_sudden_movement = False
+        if self.last_horizontal_velocity is not None and self.last_marker_time is not None:
+            dt = current_time - self.last_marker_time
+            if dt > 0:
+                acceleration = abs(horizontal_velocity - self.last_horizontal_velocity) / dt
+                if acceleration > sudden_movement_threshold:
+                    is_sudden_movement = True
+                    logger.debug(f"Sudden movement detected: acceleration={acceleration:.1f} px/s²")
+        
+        # Update position tracking
+        self.last_marker_x = marker_x
+        self.last_marker_time = current_time
+        self.last_horizontal_velocity = horizontal_velocity
+        
         # FRIDAY approach: Calculate speed based on distance (blob area)
         # Larger blob = closer = slower speed, Smaller blob = farther = faster speed
         # Speed inversely proportional to blob area
@@ -323,6 +370,44 @@ class NavigationController:
         else:
             base_speed = 50  # Default speed
         
+        # Calculate steering adjustment based on how far from center
+        center_x = self.config.CAMERA_WIDTH / 2
+        error_x = marker_x - center_x  # Positive = right, Negative = left
+        max_error = center_x  # Maximum possible error
+        
+        # Steering factor: 0.0 (no steering) to 0.5 (strong steering)
+        # Increase max steering factor when object moving fast to allow sharper turns
+        max_steering_factor = 0.5
+        if horizontal_velocity > fast_sideways_threshold:
+            max_steering_factor = 0.7  # Allow sharper steering when object moving fast
+        steering_factor = min(max_steering_factor, abs(error_x) / max_error)
+        
+        # Increase turn angle when moving sideways (higher reduction = sharper turn, not spin)
+        # Base reduction multiplier is 0.7, increase to 0.9 when sideways movement detected
+        # Increase to 1.0 (maximum) when sudden movement detected for fastest turn
+        # Increase to 1.2 (over-reduce) when object moving too fast to catch up
+        reduction_multiplier = 0.7
+        speed_boost = 1.0  # Multiplier for base speed
+        
+        if horizontal_velocity > fast_sideways_threshold:
+            # Object moving too fast - need to turn faster to not lose it
+            reduction_multiplier = 1.2  # Over-reduce one motor for fastest turn
+            speed_boost = 1.3  # Increase base speed by 30% to move faster
+            logger.debug(f"Fast sideways movement: velocity={horizontal_velocity:.1f} px/s, boosting speed and turn")
+        elif is_sudden_movement:
+            # Sudden movement - use maximum turn angle (reduce motor most) for fastest response
+            reduction_multiplier = 1.0
+            speed_boost = 1.2  # Increase speed slightly
+            logger.debug(f"Sudden movement: velocity={horizontal_velocity:.1f} px/s, using maximum turn angle")
+        elif horizontal_velocity > sideways_movement_threshold:
+            # Frame moving sideways - use higher turn angle (reduce motor more)
+            reduction_multiplier = 0.9
+            logger.debug(f"Sideways movement detected: velocity={horizontal_velocity:.1f} px/s, using higher turn angle")
+        
+        # Apply speed boost to base speed before calculating motor speeds
+        base_speed = int(base_speed * speed_boost)
+        base_speed = min(base_speed, self.config.AUTO_MAX_SPEED)  # Don't exceed max speed limit
+        
         # Use EXACT same motor control logic as frontend controls
         # Frontend control patterns (from server.py manual_control handler):
         # - forward: (-speed, speed) → goes forward
@@ -339,28 +424,20 @@ class NavigationController:
         forward_left = -base_speed
         forward_right = base_speed
         
-        # Calculate steering adjustment based on how far from center
-        center_x = self.config.CAMERA_WIDTH / 2
-        error_x = marker_x - center_x  # Positive = right, Negative = left
-        max_error = center_x  # Maximum possible error
-        
-        # Steering factor: 0.0 (no steering) to 0.5 (strong steering)
-        steering_factor = min(0.5, abs(error_x) / max_error)
-        
         if marker_x < left_zone:
             # Object on LEFT - reduce left motor speed to turn left while moving forward
             # forward_left becomes less negative (slower), forward_right stays same
-            left_speed = int(forward_left * (1.0 - steering_factor * 0.7))  # Reduce left motor
+            left_speed = int(forward_left * (1.0 - steering_factor * reduction_multiplier))  # Reduce left motor
             right_speed = forward_right
             command_type = "FORWARD_LEFT"
-            logger.debug(f"LEFT zone: marker_x={marker_x:.0f}, error={error_x:.0f}, steering={steering_factor:.2f}")
+            logger.debug(f"LEFT zone: marker_x={marker_x:.0f}, error={error_x:.0f}, steering={steering_factor:.2f}, reduction={reduction_multiplier:.2f}")
         elif marker_x > right_zone:
             # Object on RIGHT - reduce right motor speed to turn right while moving forward
             # forward_right becomes less positive (slower), forward_left stays same
             left_speed = forward_left
-            right_speed = int(forward_right * (1.0 - steering_factor * 0.7))  # Reduce right motor
+            right_speed = int(forward_right * (1.0 - steering_factor * reduction_multiplier))  # Reduce right motor
             command_type = "FORWARD_RIGHT"
-            logger.debug(f"RIGHT zone: marker_x={marker_x:.0f}, error={error_x:.0f}, steering={steering_factor:.2f}")
+            logger.debug(f"RIGHT zone: marker_x={marker_x:.0f}, error={error_x:.0f}, steering={steering_factor:.2f}, reduction={reduction_multiplier:.2f}")
         else:
             # Object in CENTER - go straight forward
             left_speed = forward_left
