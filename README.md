@@ -189,9 +189,32 @@ Streaming → WebSocket → Frontend → User
 
 ## 📚 Documentation
 
-Comprehensive documentation is available:
+Comprehensive documentation is available in multiple formats:
 
-### Main Documentation
+### 📄 Downloadable Documentation (Complete)
+
+**All documentation in one file - Perfect for printing or offline reading:**
+
+- **[📕 PDF Version](./VoyagerBot_Complete_Documentation.pdf)** (52 pages, 368KB)
+  - Complete documentation in PDF format
+  - Professional formatting with table of contents
+  - Ready for printing or distribution
+  
+- **[📘 DOCX Version](./VoyagerBot_Complete_Documentation.docx)** (58KB)
+  - Editable Microsoft Word format
+  - Compatible with Word, Google Docs, LibreOffice
+  - Can be customized or branded
+
+- **[📗 Combined Markdown](./COMPLETE_DOCUMENTATION.md)** (Source file)
+  - All documentation in one markdown file
+  - Project Overview + Backend + Frontend + Features
+
+**Alternative locations:**
+- [PDF in docs folder](./docs/VoyagerBot_Complete_Documentation.pdf)
+- [DOCX in docs folder](./docs/VoyagerBot_Complete_Documentation.docx)
+
+### 📖 Individual Documentation Files
+
 - **[BACKEND_DOCUMENTATION.md](./BACKEND_DOCUMENTATION.md)** - Complete backend guide
   - Technology stack and dependencies
   - Module documentation (Camera, Motors, Navigation, Tracking, Telemetry, Server)
@@ -218,7 +241,7 @@ Comprehensive documentation is available:
   - Technical specifications
   - Performance metrics
 
-### Quick Links
+### 🔗 Quick Links
 - [Backend Installation](./BACKEND_DOCUMENTATION.md#installation--setup)
 - [Frontend Installation](./FRONTEND_DOCUMENTATION.md#installation--setup)
 - [API Reference](./BACKEND_DOCUMENTATION.md#api-reference)
