@@ -247,6 +247,12 @@ export function RobotSocketProvider({ children }: { children: ReactNode }) {
     })
 
     newSocket.on('alert', (data: Alert) => {
+      // If emergency stop alert, also stop AI systems
+      if (data.level === 'critical' && data.message?.toLowerCase().includes('emergency stop')) {
+        if ((globalThis as any).__aiEmergencyStopAll) {
+          (globalThis as any).__aiEmergencyStopAll()
+        }
+      }
       console.warn(`Alert [${data.level}]:`, data.message)
     })
 

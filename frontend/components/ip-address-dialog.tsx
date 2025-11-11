@@ -112,16 +112,16 @@ export function IpAddressDialog({ open, onConnect }: IpAddressDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={() => {}}>
-      <DialogContent className="w-[90vw] max-w-md bg-neutral-900 border-neutral-700 text-white [&>button]:hidden">
-        <DialogHeader>
-          <DialogTitle className="text-orange-500">Connect to Raspberry Pi</DialogTitle>
-          <DialogDescription className="text-neutral-400">
+      <DialogContent className="w-[95vw] sm:w-[90vw] max-w-md bg-neutral-900 border-neutral-700 text-white [&>button]:hidden mx-2 sm:mx-auto">
+        <DialogHeader className="px-1 sm:px-0">
+          <DialogTitle className="text-orange-500 text-base sm:text-lg">Connect to Raspberry Pi</DialogTitle>
+          <DialogDescription className="text-neutral-400 text-xs sm:text-sm">
             Enter the IP address of your Raspberry Pi robot to connect.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 py-4">
+        <div className="space-y-3 sm:space-y-4 py-3 sm:py-4">
           <div className="space-y-2">
-            <Label htmlFor="ip" className="text-neutral-300">
+            <Label htmlFor="ip" className="text-neutral-300 text-sm sm:text-base">
               IP Address
             </Label>
             <Input
@@ -135,16 +135,16 @@ export function IpAddressDialog({ open, onConnect }: IpAddressDialogProps) {
               }}
               onKeyPress={handleKeyPress}
               disabled={isConnecting}
-              className="bg-neutral-800 border-neutral-700 text-white placeholder:text-neutral-500 focus-visible:ring-orange-500"
+              className="bg-neutral-800 border-neutral-700 text-white placeholder:text-neutral-500 focus-visible:ring-orange-500 min-h-[44px] text-sm sm:text-base"
               autoFocus
             />
             {error && (
-              <p className="text-sm text-red-500 mt-1 whitespace-pre-line">{error}</p>
+              <p className="text-xs sm:text-sm text-red-500 mt-1 whitespace-pre-line break-words">{error}</p>
             )}
-            <p className="text-xs text-neutral-500 mt-2">
+            <p className="text-[10px] sm:text-xs text-neutral-500 mt-2">
               Example: 192.168.1.100 or 10.111.22.6
             </p>
-            <div className="flex items-center gap-2 mt-3">
+            <div className="flex items-center gap-2 mt-3 touch-manipulation">
               <input
                 type="checkbox"
                 id="skipTest"
@@ -153,19 +153,19 @@ export function IpAddressDialog({ open, onConnect }: IpAddressDialogProps) {
                   setSkipTest(e.target.checked)
                   setError("")
                 }}
-                className="w-4 h-4 rounded border-neutral-600 bg-neutral-800 text-orange-500 focus:ring-orange-500"
+                className="w-4 h-4 sm:w-5 sm:h-5 rounded border-neutral-600 bg-neutral-800 text-orange-500 focus:ring-orange-500 touch-manipulation"
               />
-              <Label htmlFor="skipTest" className="text-xs text-neutral-400 cursor-pointer">
+              <Label htmlFor="skipTest" className="text-[11px] sm:text-xs text-neutral-400 cursor-pointer">
                 Skip connection test (save IP anyway)
               </Label>
             </div>
           </div>
         </div>
-        <DialogFooter>
+        <DialogFooter className="px-1 sm:px-0">
           <Button
             onClick={handleConnect}
             disabled={isConnecting || !ip.trim()}
-            className="bg-orange-500 hover:bg-orange-600 text-white"
+            className="bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white w-full sm:w-auto min-h-[44px] px-6 touch-manipulation"
           >
             {isConnecting ? "Connecting..." : skipTest ? "Save IP" : "Connect"}
           </Button>

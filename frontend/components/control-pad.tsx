@@ -227,18 +227,18 @@ export default function ControlPad() {
   }
 
   return (
-    <div className="flex flex-col items-center gap-8">
+    <div className="flex flex-col items-center gap-6 sm:gap-8">
       {!connected && (
-        <div className="bg-red-500/20 border border-red-500 text-red-500 px-4 py-2 rounded text-xs font-mono">
+        <div className="bg-red-500/20 border border-red-500 text-red-500 px-3 sm:px-4 py-2 rounded text-[10px] sm:text-xs font-mono text-center">
           ⚠️ NOT CONNECTED - Controls disabled
         </div>
       )}
       {/* Movement Control - Joystick */}
-      <div className="flex flex-col items-center gap-4">
-        <div className="text-xs text-neutral-500 uppercase tracking-wider mb-2">MOVEMENT</div>
+      <div className="flex flex-col items-center gap-3 sm:gap-4">
+        <div className="text-[10px] sm:text-xs text-neutral-500 uppercase tracking-wider mb-1 sm:mb-2">MOVEMENT</div>
         <div
           ref={joystickRef}
-          className="relative w-48 h-48 bg-neutral-800 border-2 border-neutral-700 rounded-full flex items-center justify-center touch-none select-none"
+          className="relative w-40 h-40 sm:w-48 sm:h-48 bg-neutral-800 border-2 border-neutral-700 rounded-full flex items-center justify-center touch-none select-none"
           onMouseDown={(e) => {
             e.preventDefault()
             handleJoystickStart(e.clientX, e.clientY)
@@ -251,11 +251,11 @@ export default function ControlPad() {
           }}
         >
           {/* Center dot */}
-          <div className="absolute w-3 h-3 bg-neutral-600 rounded-full" />
+          <div className="absolute w-2.5 h-2.5 sm:w-3 sm:h-3 bg-neutral-600 rounded-full" />
           
           {/* Joystick handle */}
           <div
-            className={`absolute w-16 h-16 bg-orange-500 rounded-full flex items-center justify-center transition-transform ${
+            className={`absolute w-14 h-14 sm:w-16 sm:h-16 bg-orange-500 rounded-full flex items-center justify-center transition-transform touch-manipulation ${
               isDragging ? 'scale-110' : ''
             } ${!connected ? 'opacity-50' : ''}`}
             style={{
@@ -263,35 +263,37 @@ export default function ControlPad() {
               transition: isDragging ? 'none' : 'transform 0.2s ease-out'
             }}
           >
-            <div className="w-8 h-8 bg-orange-600 rounded-full" />
+            <div className="w-7 h-7 sm:w-8 sm:h-8 bg-orange-600 rounded-full" />
           </div>
           
           {/* Direction indicators */}
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 text-xs text-neutral-600">↑</div>
-          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 text-xs text-neutral-600">↓</div>
-          <div className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-neutral-600">←</div>
-          <div className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-neutral-600">→</div>
+          <div className="absolute top-1.5 sm:top-2 left-1/2 -translate-x-1/2 text-[10px] sm:text-xs text-neutral-600">↑</div>
+          <div className="absolute bottom-1.5 sm:bottom-2 left-1/2 -translate-x-1/2 text-[10px] sm:text-xs text-neutral-600">↓</div>
+          <div className="absolute left-1.5 sm:left-2 top-1/2 -translate-y-1/2 text-[10px] sm:text-xs text-neutral-600">←</div>
+          <div className="absolute right-1.5 sm:right-2 top-1/2 -translate-y-1/2 text-[10px] sm:text-xs text-neutral-600">→</div>
         </div>
       </div>
 
       {/* Rotation Control */}
-      <div className="flex flex-col items-center gap-4">
-        <div className="text-xs text-neutral-500 uppercase tracking-wider mb-2">ROTATION</div>
-        <div className="flex gap-4">
+      <div className="flex flex-col items-center gap-3 sm:gap-4">
+        <div className="text-[10px] sm:text-xs text-neutral-500 uppercase tracking-wider mb-1 sm:mb-2">ROTATION</div>
+        <div className="flex gap-3 sm:gap-4">
           <button
             onClick={() => handleRotation('left')}
             onMouseDown={() => handleRotation('left')}
             onMouseUp={() => handleRotation('stop')}
             onMouseLeave={() => handleRotation('stop')}
+            onTouchStart={() => handleRotation('left')}
+            onTouchEnd={() => handleRotation('stop')}
             disabled={!connected}
-            className="w-12 h-12 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded flex items-center justify-center transition-colors"
+            className="w-11 h-11 sm:w-12 sm:h-12 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded flex items-center justify-center transition-colors touch-manipulation"
           >
-            <RotateCcw className="w-6 h-6" />
+            <RotateCcw className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
           <button
             onClick={() => handleRotation('stop')}
             disabled={!connected}
-            className="w-12 h-12 bg-neutral-700 hover:bg-neutral-600 disabled:opacity-50 disabled:cursor-not-allowed text-neutral-400 rounded flex items-center justify-center transition-colors font-mono text-sm"
+            className="w-11 h-11 sm:w-12 sm:h-12 bg-neutral-700 hover:bg-neutral-600 disabled:opacity-50 disabled:cursor-not-allowed text-neutral-400 rounded flex items-center justify-center transition-colors font-mono text-xs sm:text-sm touch-manipulation"
           >
             {rotation}°
           </button>
@@ -300,28 +302,30 @@ export default function ControlPad() {
             onMouseDown={() => handleRotation('right')}
             onMouseUp={() => handleRotation('stop')}
             onMouseLeave={() => handleRotation('stop')}
+            onTouchStart={() => handleRotation('right')}
+            onTouchEnd={() => handleRotation('stop')}
             disabled={!connected}
-            className="w-12 h-12 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded flex items-center justify-center transition-colors"
+            className="w-11 h-11 sm:w-12 sm:h-12 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded flex items-center justify-center transition-colors touch-manipulation"
           >
-            <RotateCw className="w-6 h-6" />
+            <RotateCw className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
         </div>
       </div>
 
       {/* Speed Control */}
       <div className="flex flex-col items-center gap-2">
-        <div className="text-xs text-neutral-500 uppercase tracking-wider">SPEED</div>
+        <div className="text-[10px] sm:text-xs text-neutral-500 uppercase tracking-wider">SPEED</div>
         <div className="flex gap-2 items-center">
           <button
             onClick={() => setSpeed(Math.max(30, speed - 10))}
-            className="w-8 h-8 bg-neutral-700 hover:bg-neutral-600 text-neutral-400 rounded text-xs"
+            className="w-9 h-9 sm:w-10 sm:h-10 bg-neutral-700 hover:bg-neutral-600 active:bg-neutral-500 text-neutral-400 rounded text-xs sm:text-sm touch-manipulation min-h-[44px] sm:min-h-0"
           >
             -
           </button>
-          <div className="w-16 text-center font-mono text-sm text-white">{speed}%</div>
+          <div className="w-14 sm:w-16 text-center font-mono text-xs sm:text-sm text-white">{speed}%</div>
           <button
             onClick={() => setSpeed(Math.min(100, speed + 10))}
-            className="w-8 h-8 bg-neutral-700 hover:bg-neutral-600 text-neutral-400 rounded text-xs"
+            className="w-9 h-9 sm:w-10 sm:h-10 bg-neutral-700 hover:bg-neutral-600 active:bg-neutral-500 text-neutral-400 rounded text-xs sm:text-sm touch-manipulation min-h-[44px] sm:min-h-0"
           >
             +
           </button>
@@ -329,29 +333,29 @@ export default function ControlPad() {
       </div>
 
       {/* Current Movement Display */}
-      <div className="bg-neutral-800 border border-neutral-700 p-4 rounded w-full max-w-xs">
-        <div className="text-xs text-neutral-500 uppercase mb-3 tracking-wider">CURRENT COMMAND</div>
-        <div className="space-y-2 font-mono text-sm">
-          <div className="flex justify-between">
+      <div className="bg-neutral-800 border border-neutral-700 p-3 sm:p-4 rounded w-full max-w-xs">
+        <div className="text-[10px] sm:text-xs text-neutral-500 uppercase mb-2 sm:mb-3 tracking-wider">CURRENT COMMAND</div>
+        <div className="space-y-1.5 sm:space-y-2 font-mono text-xs sm:text-sm">
+          <div className="flex justify-between items-center gap-2">
             <span className="text-neutral-400">X:</span>
             <span className="text-green-500">{joystickPosition.x.toFixed(0)}</span>
           </div>
-          <div className="flex justify-between">
+          <div className="flex justify-between items-center gap-2">
             <span className="text-neutral-400">Y:</span>
             <span className="text-green-500">{joystickPosition.y.toFixed(0)}</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-neutral-400">DIRECTION:</span>
-            <span className="text-orange-500">
+          <div className="flex justify-between items-center gap-2">
+            <span className="text-neutral-400">DIR:</span>
+            <span className="text-orange-500 truncate">
               {currentCommandRef.current.toUpperCase()}
             </span>
           </div>
-          <div className="flex justify-between">
+          <div className="flex justify-between items-center gap-2">
             <span className="text-neutral-400">SPEED:</span>
             <span className="text-orange-500">{speed}%</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-neutral-400">ROTATION:</span>
+          <div className="flex justify-between items-center gap-2">
+            <span className="text-neutral-400">ROT:</span>
             <span className="text-blue-500">{rotation}°</span>
           </div>
         </div>

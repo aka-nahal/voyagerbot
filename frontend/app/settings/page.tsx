@@ -194,14 +194,14 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="px-4 py-4 md:p-6 space-y-4 md:space-y-6 md:ml-64">
-      <div className="space-y-4 md:space-y-6">
+    <div className="px-3 sm:px-4 py-3 sm:py-4 md:p-6 space-y-3 sm:space-y-4 md:space-y-6 md:ml-64">
+      <div className="space-y-3 sm:space-y-4 md:space-y-6">
         {/* Connection Settings */}
         <Card className="bg-neutral-900 border-neutral-700">
-          <CardHeader className="pb-3 border-b border-neutral-700 px-4 py-3">
-            <CardTitle className="text-xs md:text-sm font-medium text-neutral-300 tracking-wider">BACKEND CONNECTION</CardTitle>
+          <CardHeader className="pb-2 sm:pb-3 border-b border-neutral-700 px-3 sm:px-4 py-2 sm:py-3">
+            <CardTitle className="text-xs sm:text-sm font-medium text-neutral-300 tracking-wider">BACKEND CONNECTION</CardTitle>
           </CardHeader>
-          <CardContent className="pt-4 px-4 py-4 space-y-4">
+          <CardContent className="pt-3 sm:pt-4 px-3 sm:px-4 py-3 sm:py-4 space-y-3 sm:space-y-4">
             <div>
               <Label className="text-xs text-neutral-400 uppercase mb-2 block">Raspberry Pi IP Address</Label>
               <div className="flex gap-2">
@@ -210,18 +210,18 @@ export default function SettingsPage() {
                   value={backendIp}
                   onChange={(e) => setBackendIp(e.target.value)}
                   placeholder="192.168.1.100"
-                  className="bg-neutral-800 border-neutral-700 text-white font-mono flex-1"
+                  className="bg-neutral-800 border-neutral-700 text-white font-mono flex-1 text-sm sm:text-base min-h-[44px]"
                   disabled={savingIp}
                 />
                 <Button
                   onClick={handleSaveBackendIp}
                   disabled={savingIp || !backendIp.trim()}
-                  className="bg-orange-500 hover:bg-orange-600 text-white whitespace-nowrap"
+                  className="bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white whitespace-nowrap min-h-[44px] px-3 sm:px-4 touch-manipulation"
                 >
                   {savingIp ? "Saving..." : "Save"}
                 </Button>
               </div>
-              <p className="text-xs text-neutral-500 mt-1">
+              <p className="text-[10px] sm:text-xs text-neutral-500 mt-1.5 sm:mt-1">
                 Enter the IP address of your Raspberry Pi robot (e.g., 192.168.1.100)
               </p>
             </div>
@@ -245,10 +245,10 @@ export default function SettingsPage() {
         {/* Network Access Info */}
         {localIp && (
           <Card className="bg-neutral-900 border-neutral-700">
-            <CardHeader className="pb-3 border-b border-neutral-700 px-4 py-3">
-              <CardTitle className="text-xs md:text-sm font-medium text-neutral-300 tracking-wider">NETWORK ACCESS</CardTitle>
+            <CardHeader className="pb-2 sm:pb-3 border-b border-neutral-700 px-3 sm:px-4 py-2 sm:py-3">
+              <CardTitle className="text-xs sm:text-sm font-medium text-neutral-300 tracking-wider">NETWORK ACCESS</CardTitle>
             </CardHeader>
-            <CardContent className="pt-4 px-4 py-4 space-y-3">
+            <CardContent className="pt-3 sm:pt-4 px-3 sm:px-4 py-3 sm:py-4 space-y-3">
               <div>
                 <Label className="text-xs text-neutral-400 uppercase mb-2 block">Local Network URL</Label>
                 <div className="flex gap-2 items-center">
@@ -256,25 +256,25 @@ export default function SettingsPage() {
                     type="text"
                     value={`http://${localIp}:${typeof window !== 'undefined' ? (window.location.port || '3000') : '3000'}`}
                     readOnly
-                    className="bg-neutral-800 border-neutral-700 text-green-400 font-mono text-xs flex-1"
+                    className="bg-neutral-800 border-neutral-700 text-green-400 font-mono text-[10px] sm:text-xs flex-1 min-h-[44px]"
                   />
                   <Button
                     onClick={copyNetworkUrl}
-                    className="bg-neutral-700 hover:bg-neutral-600 text-white p-2"
+                    className="bg-neutral-700 hover:bg-neutral-600 active:bg-neutral-500 text-white p-2 min-h-[44px] min-w-[44px] touch-manipulation"
                     title="Copy URL"
                   >
                     {copied ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
                   </Button>
                 </div>
-                <p className="text-xs text-neutral-500 mt-2 space-y-1">
+                <p className="text-[10px] sm:text-xs text-neutral-500 mt-2 space-y-1">
                   <div>Share this URL with devices on the same WiFi network.</div>
                   <div className="mt-1">⚠️ <strong>Windows Firewall:</strong> You may need to allow port 3000 in Windows Firewall.</div>
                   <div className="mt-1">Run <code className="bg-neutral-800 px-1 rounded">.\check-network.ps1</code> in PowerShell (as Admin) to configure automatically.</div>
                 </p>
               </div>
               <div className="flex items-center justify-between pt-2 border-t border-neutral-700">
-                <span className="text-sm text-neutral-400">Your IP:</span>
-                <span className="text-white font-mono text-sm">{localIp}</span>
+                <span className="text-xs sm:text-sm text-neutral-400">Your IP:</span>
+                <span className="text-white font-mono text-xs sm:text-sm">{localIp}</span>
               </div>
             </CardContent>
           </Card>
@@ -282,17 +282,17 @@ export default function SettingsPage() {
 
         {/* Camera Settings */}
         <Card className="bg-neutral-900 border-neutral-700">
-          <CardHeader className="pb-3 border-b border-neutral-700 px-4 py-3">
-            <CardTitle className="text-xs md:text-sm font-medium text-neutral-300 tracking-wider">CAMERA</CardTitle>
+          <CardHeader className="pb-2 sm:pb-3 border-b border-neutral-700 px-3 sm:px-4 py-2 sm:py-3">
+            <CardTitle className="text-xs sm:text-sm font-medium text-neutral-300 tracking-wider">CAMERA</CardTitle>
           </CardHeader>
-          <CardContent className="pt-4 px-4 py-4 space-y-4">
+          <CardContent className="pt-3 sm:pt-4 px-3 sm:px-4 py-3 sm:py-4 space-y-3 sm:space-y-4">
             <div>
               <Label className="text-xs text-neutral-400 uppercase mb-2 block">Width (px)</Label>
               <Input
                 type="number"
                 value={config.camera.width}
                 onChange={(e) => updateCameraConfig("width", parseInt(e.target.value))}
-                className="bg-neutral-800 border-neutral-700 text-white"
+                className="bg-neutral-800 border-neutral-700 text-white min-h-[44px] text-sm sm:text-base"
                 disabled={!connected}
               />
             </div>
@@ -302,7 +302,7 @@ export default function SettingsPage() {
                 type="number"
                 value={config.camera.height}
                 onChange={(e) => updateCameraConfig("height", parseInt(e.target.value))}
-                className="bg-neutral-800 border-neutral-700 text-white"
+                className="bg-neutral-800 border-neutral-700 text-white min-h-[44px] text-sm sm:text-base"
                 disabled={!connected}
               />
             </div>
@@ -312,7 +312,7 @@ export default function SettingsPage() {
                 type="number"
                 value={config.camera.fps}
                 onChange={(e) => updateCameraConfig("fps", parseInt(e.target.value))}
-                className="bg-neutral-800 border-neutral-700 text-white"
+                className="bg-neutral-800 border-neutral-700 text-white min-h-[44px] text-sm sm:text-base"
                 disabled={!connected}
               />
             </div>
@@ -321,10 +321,10 @@ export default function SettingsPage() {
 
         {/* Tracking Settings */}
         <Card className="bg-neutral-900 border-neutral-700">
-          <CardHeader className="pb-3 border-b border-neutral-700 px-4 py-3">
-            <CardTitle className="text-xs md:text-sm font-medium text-neutral-300 tracking-wider">TRACKING</CardTitle>
+          <CardHeader className="pb-2 sm:pb-3 border-b border-neutral-700 px-3 sm:px-4 py-2 sm:py-3">
+            <CardTitle className="text-xs sm:text-sm font-medium text-neutral-300 tracking-wider">TRACKING</CardTitle>
           </CardHeader>
-          <CardContent className="pt-4 px-4 py-4 space-y-4">
+          <CardContent className="pt-3 sm:pt-4 px-3 sm:px-4 py-3 sm:py-4 space-y-3 sm:space-y-4">
             <div>
               <Label className="text-xs text-neutral-400 uppercase mb-2 block">HSV Min (H, S, V)</Label>
               <div className="flex gap-2">
@@ -338,7 +338,7 @@ export default function SettingsPage() {
                       newMin[i] = parseInt(e.target.value)
                       updateTrackingConfig("hsv_min", newMin)
                     }}
-                    className="bg-neutral-800 border-neutral-700 text-white"
+                    className="bg-neutral-800 border-neutral-700 text-white min-h-[44px] text-sm sm:text-base"
                     disabled={!connected}
                   />
                 ))}
@@ -357,7 +357,7 @@ export default function SettingsPage() {
                       newMax[i] = parseInt(e.target.value)
                       updateTrackingConfig("hsv_max", newMax)
                     }}
-                    className="bg-neutral-800 border-neutral-700 text-white"
+                    className="bg-neutral-800 border-neutral-700 text-white min-h-[44px] text-sm sm:text-base"
                     disabled={!connected}
                   />
                 ))}
@@ -369,7 +369,7 @@ export default function SettingsPage() {
                 type="number"
                 value={config.tracking.target_distance_cm}
                 onChange={(e) => updateTrackingConfig("target_distance_cm", parseInt(e.target.value))}
-                className="bg-neutral-800 border-neutral-700 text-white"
+                className="bg-neutral-800 border-neutral-700 text-white min-h-[44px] text-sm sm:text-base"
                 disabled={!connected}
               />
             </div>
@@ -379,7 +379,7 @@ export default function SettingsPage() {
                 type="number"
                 value={config.tracking.min_blob_area}
                 onChange={(e) => updateTrackingConfig("min_blob_area", parseInt(e.target.value))}
-                className="bg-neutral-800 border-neutral-700 text-white"
+                className="bg-neutral-800 border-neutral-700 text-white min-h-[44px] text-sm sm:text-base"
                 disabled={!connected}
               />
             </div>
@@ -388,13 +388,13 @@ export default function SettingsPage() {
 
         {/* PID Settings */}
         <Card className="bg-neutral-900 border-neutral-700">
-          <CardHeader className="pb-3 border-b border-neutral-700 px-4 py-3">
-            <CardTitle className="text-xs md:text-sm font-medium text-neutral-300 tracking-wider">PID CONTROLLERS</CardTitle>
+          <CardHeader className="pb-2 sm:pb-3 border-b border-neutral-700 px-3 sm:px-4 py-2 sm:py-3">
+            <CardTitle className="text-xs sm:text-sm font-medium text-neutral-300 tracking-wider">PID CONTROLLERS</CardTitle>
           </CardHeader>
-          <CardContent className="pt-4 px-4 py-4 space-y-6">
+          <CardContent className="pt-3 sm:pt-4 px-3 sm:px-4 py-3 sm:py-4 space-y-4 sm:space-y-6">
             <div>
-              <h4 className="text-xs text-neutral-400 uppercase mb-3">Centering Controller</h4>
-              <div className="space-y-3">
+              <h4 className="text-xs text-neutral-400 uppercase mb-2 sm:mb-3">Centering Controller</h4>
+              <div className="space-y-2 sm:space-y-3">
                 <div>
                   <Label className="text-xs text-neutral-500 mb-1 block">Kp</Label>
                   <Input
@@ -402,7 +402,7 @@ export default function SettingsPage() {
                     step="0.1"
                     value={config.pid.center.kp}
                     onChange={(e) => updatePIDConfig("center", "kp", parseFloat(e.target.value))}
-                    className="bg-neutral-800 border-neutral-700 text-white"
+                    className="bg-neutral-800 border-neutral-700 text-white min-h-[44px] text-sm sm:text-base"
                     disabled={!connected}
                   />
                 </div>
@@ -413,7 +413,7 @@ export default function SettingsPage() {
                     step="0.1"
                     value={config.pid.center.ki}
                     onChange={(e) => updatePIDConfig("center", "ki", parseFloat(e.target.value))}
-                    className="bg-neutral-800 border-neutral-700 text-white"
+                    className="bg-neutral-800 border-neutral-700 text-white min-h-[44px] text-sm sm:text-base"
                     disabled={!connected}
                   />
                 </div>
@@ -424,15 +424,15 @@ export default function SettingsPage() {
                     step="0.1"
                     value={config.pid.center.kd}
                     onChange={(e) => updatePIDConfig("center", "kd", parseFloat(e.target.value))}
-                    className="bg-neutral-800 border-neutral-700 text-white"
+                    className="bg-neutral-800 border-neutral-700 text-white min-h-[44px] text-sm sm:text-base"
                     disabled={!connected}
                   />
                 </div>
               </div>
             </div>
             <div>
-              <h4 className="text-xs text-neutral-400 uppercase mb-3">Distance Controller</h4>
-              <div className="space-y-3">
+              <h4 className="text-xs text-neutral-400 uppercase mb-2 sm:mb-3">Distance Controller</h4>
+              <div className="space-y-2 sm:space-y-3">
                 <div>
                   <Label className="text-xs text-neutral-500 mb-1 block">Kp</Label>
                   <Input
@@ -440,7 +440,7 @@ export default function SettingsPage() {
                     step="0.1"
                     value={config.pid.distance.kp}
                     onChange={(e) => updatePIDConfig("distance", "kp", parseFloat(e.target.value))}
-                    className="bg-neutral-800 border-neutral-700 text-white"
+                    className="bg-neutral-800 border-neutral-700 text-white min-h-[44px] text-sm sm:text-base"
                     disabled={!connected}
                   />
                 </div>
@@ -451,7 +451,7 @@ export default function SettingsPage() {
                     step="0.1"
                     value={config.pid.distance.ki}
                     onChange={(e) => updatePIDConfig("distance", "ki", parseFloat(e.target.value))}
-                    className="bg-neutral-800 border-neutral-700 text-white"
+                    className="bg-neutral-800 border-neutral-700 text-white min-h-[44px] text-sm sm:text-base"
                     disabled={!connected}
                   />
                 </div>
@@ -462,7 +462,7 @@ export default function SettingsPage() {
                     step="0.1"
                     value={config.pid.distance.kd}
                     onChange={(e) => updatePIDConfig("distance", "kd", parseFloat(e.target.value))}
-                    className="bg-neutral-800 border-neutral-700 text-white"
+                    className="bg-neutral-800 border-neutral-700 text-white min-h-[44px] text-sm sm:text-base"
                     disabled={!connected}
                   />
                 </div>
@@ -473,27 +473,27 @@ export default function SettingsPage() {
 
         {/* Motor Settings */}
         <Card className="bg-neutral-900 border-neutral-700">
-          <CardHeader className="pb-3 border-b border-neutral-700 px-4 py-3">
-            <CardTitle className="text-xs md:text-sm font-medium text-neutral-300 tracking-wider">MOTOR</CardTitle>
+          <CardHeader className="pb-2 sm:pb-3 border-b border-neutral-700 px-3 sm:px-4 py-2 sm:py-3">
+            <CardTitle className="text-xs sm:text-sm font-medium text-neutral-300 tracking-wider">MOTOR</CardTitle>
           </CardHeader>
-          <CardContent className="pt-4 px-4 py-4 space-y-2 text-xs">
-            <div className="flex justify-between">
-              <span className="text-neutral-500">MAX SPEED:</span>
-              <span className="text-white font-mono">{config.motor.max_speed}%</span>
+          <CardContent className="pt-3 sm:pt-4 px-3 sm:px-4 py-3 sm:py-4 space-y-2 text-[11px] sm:text-xs">
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-neutral-500 flex-shrink-0">MAX SPEED:</span>
+              <span className="text-white font-mono text-right">{config.motor.max_speed}%</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-neutral-500">AUTO MAX SPEED:</span>
-              <span className="text-white font-mono">{config.motor.auto_max_speed}%</span>
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-neutral-500 flex-shrink-0">AUTO MAX SPEED:</span>
+              <span className="text-white font-mono text-right">{config.motor.auto_max_speed}%</span>
             </div>
           </CardContent>
         </Card>
 
         {/* Control Settings */}
         <Card className="bg-neutral-900 border-neutral-700">
-          <CardHeader className="pb-3 border-b border-neutral-700 px-4 py-3">
-            <CardTitle className="text-xs md:text-sm font-medium text-neutral-300 tracking-wider">CONTROL</CardTitle>
+          <CardHeader className="pb-2 sm:pb-3 border-b border-neutral-700 px-3 sm:px-4 py-2 sm:py-3">
+            <CardTitle className="text-xs sm:text-sm font-medium text-neutral-300 tracking-wider">CONTROL</CardTitle>
           </CardHeader>
-          <CardContent className="pt-4 px-4 py-4 space-y-4">
+          <CardContent className="pt-3 sm:pt-4 px-3 sm:px-4 py-3 sm:py-4 space-y-3 sm:space-y-4">
             {[
               { label: "INVERT CAMERA", default: false },
               { label: "SMOOTH MOVEMENT", default: true },
@@ -525,11 +525,11 @@ export default function SettingsPage() {
                       window.dispatchEvent(new Event('manualPressDurationChanged'))
                     }
                   }}
-                  className="bg-neutral-800 border-neutral-700 text-white"
+                  className="bg-neutral-800 border-neutral-700 text-white min-h-[44px] text-sm sm:text-base"
                 />
                 <span className="text-xs text-neutral-500 whitespace-nowrap">ms</span>
               </div>
-              <p className="text-xs text-neutral-500 mt-1">
+              <p className="text-[10px] sm:text-xs text-neutral-500 mt-1.5 sm:mt-1">
                 How long each button press lasts (50-2000ms)
               </p>
             </div>
@@ -538,11 +538,11 @@ export default function SettingsPage() {
 
         {/* Save Button */}
         <Card className="bg-neutral-900 border-neutral-700">
-          <CardContent className="pt-4 px-4 py-4">
+          <CardContent className="pt-3 sm:pt-4 px-3 sm:px-4 py-3 sm:py-4">
             <Button
               onClick={handleSave}
               disabled={!connected || saving}
-              className="w-full bg-orange-500 hover:bg-orange-600 text-white py-2 h-auto text-sm"
+              className="w-full bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white py-3 sm:py-2 h-auto min-h-[44px] text-sm touch-manipulation"
             >
               {saving ? "SAVING..." : "SAVE CONFIGURATION"}
             </Button>
