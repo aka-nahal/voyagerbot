@@ -6,6 +6,53 @@ import { createLiveSession, processTextMessage } from '@/lib/gemini-live-service
 import { createPcmBlob, decode, decodeAudioData } from '@/lib/ai-audio-utils'
 import { useRobotSocket } from '@/lib/robot-socket'
 
+// Utility: Clear global interval
+const clearGlobalInterval = (key: string) => {
+  const interval = (globalThis as any)[key]
+  if (interval) {
+    clearInterval(interval)
+    ;(globalThis as any)[key] = null
+  }
+}
+
+// Utility: Stop all audio sources
+const stopAllAudioSources = (sources: Set<AudioBufferSourceNode>) => {
+  sources.forEach(source => {
+    try { source.stop() } catch {}
+  })
+  sources.clear()
+}
+
+// Utility: Enable/disable microphone tracks
+const setMicEnabled = (stream: MediaStream | null, enabled: boolean) => {
+  stream?.getAudioTracks().forEach(track => { track.enabled = enabled })
+}
+
+// Utility: Smart message appending/creation
+const updateMessages = (
+  prevMessages: Message[],
+  sender: MessageSender,
+  text: string,
+  timestamp: string,
+  append: boolean = true
+): Message[] => {
+  if (!text || text.trim().length === 0) return prevMessages
+
+  const last = prevMessages[prevMessages.length - 1]
+
+  // Append to existing message if same sender and text is new
+  if (append && last?.sender === sender && !last.text.includes(text)) {
+    return [...prevMessages.slice(0, -1), { ...last, text: last.text + ' ' + text, timestamp }]
+  }
+
+  // Create new message if text is genuinely new
+  if (!last?.text?.includes(text)) {
+    return [...prevMessages, { id: crypto.randomUUID(), sender, text, timestamp }]
+  }
+
+  return prevMessages
+}
+
 export enum MessageSender {
   User = 'user',
   Assistant = 'assistant',
@@ -48,7 +95,7 @@ export const useLiveAssistant = () => {
     {
       id: crypto.randomUUID(),
       sender: MessageSender.Assistant,
-      text: "Hello! I'm your robot assistant. How can I help?",
+      text: "Ready. What should I do?",
       timestamp: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
     },
   ])
@@ -83,71 +130,45 @@ export const useLiveAssistant = () => {
   const getTimestamp = useCallback(() => new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }), [])
 
   const addMessage = useCallback((sender: MessageSender, text: string) => {
-    if (!text || text.trim().length === 0) return
-    setMessages(prev => [
-      ...prev,
-      {
-        id: crypto.randomUUID(),
-        sender,
-        text,
-        timestamp: getTimestamp(),
-      },
-    ])
+    if (!text?.trim()) return
+    setMessages(prev => updateMessages(prev, sender, text, getTimestamp(), false))
   }, [getTimestamp])
 
   const enableHelicopterModeNow = useCallback(() => {
-    console.log('Starting helicopter mode now')
-    
-    // Disable autonomous mode if active
     changeMode('manual')
     sendAutoCommand('stop_following')
-    
-    // Clear any existing intervals
-    keepAliveIntervalsRef.current.forEach(interval => clearInterval(interval))
+
+    // Clear existing intervals
+    keepAliveIntervalsRef.current.forEach(clearInterval)
     keepAliveIntervalsRef.current.clear()
-    if ((globalThis as any).__robotKeepAliveInterval) {
-      clearInterval((globalThis as any).__robotKeepAliveInterval)
-      ;(globalThis as any).__robotKeepAliveInterval = null
-    }
-    
-    // Start spinning right at 100% speed
+    clearGlobalInterval('__robotKeepAliveInterval')
+
+    // Start spinning
     sendManualControl('right', 100)
-    
-    // Keep sending command every 300ms to prevent watchdog timeout
-    const keepAliveInterval = setInterval(() => {
-      sendManualControl('right', 100)
-    }, 300)
+    const keepAliveInterval = setInterval(() => sendManualControl('right', 100), 300)
     keepAliveIntervalsRef.current.add(keepAliveInterval)
-    
-    // Store interval so we can clear it when disabled
     ;(globalThis as any).__helicopterModeInterval = keepAliveInterval
-    
-    // Play helicopter audio on loop
+
+    // Play audio
     try {
-      // Stop any existing audio
-      if (helicopterAudioRef.current) {
-        helicopterAudioRef.current.pause()
-        helicopterAudioRef.current.currentTime = 0
+      const audio = helicopterAudioRef.current
+      if (audio) {
+        audio.pause()
+        audio.currentTime = 0
       }
-      
-      // Create and play new audio
-      const audio = new Audio('/videoplayback.m4a')
-      audio.loop = true
-      audio.volume = 0.8
-      audio.play().catch(error => {
-        console.error('Error playing helicopter audio:', error)
-        addMessage(MessageSender.System, "⚠️ Could not play helicopter audio")
-      })
-      helicopterAudioRef.current = audio
-    } catch (error) {
-      console.error('Error setting up helicopter audio:', error)
-    }
+
+      const newAudio = new Audio('/videoplayback.m4a')
+      newAudio.loop = true
+      newAudio.volume = 0.8
+      newAudio.play().catch(() => addMessage(MessageSender.System, "⚠️ Audio playback failed"))
+      helicopterAudioRef.current = newAudio
+    } catch {}
   }, [changeMode, sendAutoCommand, sendManualControl, addMessage])
 
   const executeRobotCommand = useCallback(async (functionName: string, args: any) => {
     if (!connected) {
-      addMessage(MessageSender.System, "❌ Robot is not connected")
-      return { result: "error: robot not connected" }
+      addMessage(MessageSender.System, "❌ Robot offline")
+      return { result: "error: offline" }
     }
 
     try {
@@ -159,32 +180,25 @@ export const useLiveAssistant = () => {
           const speed = args.speed !== undefined ? Number(args.speed) : 75
           
           if (direction === 'stop') {
-            // Clear all keep-alive intervals
-            keepAliveIntervalsRef.current.forEach(interval => clearInterval(interval))
+            // Clear intervals
+            keepAliveIntervalsRef.current.forEach(clearInterval)
             keepAliveIntervalsRef.current.clear()
-            if ((globalThis as any).__robotKeepAliveInterval) {
-              clearInterval((globalThis as any).__robotKeepAliveInterval)
-              ;(globalThis as any).__robotKeepAliveInterval = null
-            }
-            if ((globalThis as any).__helicopterModeInterval) {
-              clearInterval((globalThis as any).__helicopterModeInterval)
-              ;(globalThis as any).__helicopterModeInterval = null
-            }
-            // Stop helicopter audio
-            if (helicopterAudioRef.current) {
-              helicopterAudioRef.current.pause()
-              helicopterAudioRef.current.currentTime = 0
+            clearGlobalInterval('__robotKeepAliveInterval')
+            clearGlobalInterval('__helicopterModeInterval')
+
+            // Stop audio
+            const audio = helicopterAudioRef.current
+            if (audio) {
+              audio.pause()
+              audio.currentTime = 0
               helicopterAudioRef.current = null
             }
-            // Cancel all pending commands
-            queuedCommandsRef.current.forEach((cmd, id) => {
-              if (cmd.status === 'pending') {
-                cmd.status = 'cancelled'
-                queuedCommandsRef.current.set(id, cmd)
-              }
+
+            // Cancel pending commands
+            queuedCommandsRef.current.forEach(cmd => {
+              if (cmd.status === 'pending') cmd.status = 'cancelled'
             })
             setQueuedCommands(Array.from(queuedCommandsRef.current.values()))
-            // Clear command queue
             commandQueueRef.current = []
             sendManualControl('stop')
             return { result: "ok" }
@@ -199,18 +213,11 @@ export const useLiveAssistant = () => {
           
           const command = commandMap[direction?.toLowerCase()]
           if (command) {
-            // If duration is provided, use it. Otherwise, move continuously until stopped
             if (duration !== undefined && duration > 0) {
-              console.log(`Moving ${direction} for ${duration} seconds at speed ${speed}`)
-              
-              // Send command repeatedly to keep watchdog alive (watchdog timeout is 0.5s)
-              const startTime = Date.now()
-              const endTime = startTime + (duration * 1000)
-              
-              // Send initial command
+              // Timed movement
               sendManualControl(command, speed)
-              
-              // Keep sending command every 300ms to prevent watchdog timeout
+              const endTime = Date.now() + duration * 1000
+
               const keepAliveInterval = setInterval(() => {
                 if (Date.now() < endTime) {
                   sendManualControl(command, speed)
@@ -221,57 +228,43 @@ export const useLiveAssistant = () => {
                 }
               }, 300)
               keepAliveIntervalsRef.current.add(keepAliveInterval)
-              
-              // Wait for duration, then stop
+
               await new Promise(resolve => setTimeout(resolve, duration * 1000))
               clearInterval(keepAliveInterval)
               keepAliveIntervalsRef.current.delete(keepAliveInterval)
               sendManualControl('stop')
-              
-              return { result: `ok: moved ${direction} for ${duration}s` }
+
+              return { result: `ok: moved ${direction} ${duration}s` }
             } else {
-              // No duration specified - move continuously (user must say stop)
-              console.log(`Moving ${direction} continuously at speed ${speed} (until stop command)`)
-              
-              // Send command repeatedly to keep watchdog alive
-              const keepAliveInterval = setInterval(() => {
-                sendManualControl(command, speed)
-              }, 300)
+              // Continuous movement
+              const keepAliveInterval = setInterval(() => sendManualControl(command, speed), 300)
               keepAliveIntervalsRef.current.add(keepAliveInterval)
-              
-              // Store interval so we can clear it when stop is called
               ;(globalThis as any).__robotKeepAliveInterval = keepAliveInterval
-              
-              return { result: `ok: moving ${direction} continuously. Say "stop" to stop.` }
+
+              return { result: `ok: moving ${direction}` }
             }
           }
           return { result: "error: invalid direction" }
         }
 
         case 'enableAutonomous': {
-          // Disable helicopter mode if active
-          if ((globalThis as any).__helicopterModeInterval) {
-            clearInterval((globalThis as any).__helicopterModeInterval)
-            keepAliveIntervalsRef.current.delete((globalThis as any).__helicopterModeInterval)
-            ;(globalThis as any).__helicopterModeInterval = null
-            sendManualControl('stop')
-          }
-          // Stop helicopter audio
-          if (helicopterAudioRef.current) {
-            helicopterAudioRef.current.pause()
-            helicopterAudioRef.current.currentTime = 0
+          clearGlobalInterval('__helicopterModeInterval')
+          const audio = helicopterAudioRef.current
+          if (audio) {
+            audio.pause()
+            audio.currentTime = 0
             helicopterAudioRef.current = null
           }
-          
+          sendManualControl('stop')
           changeMode('auto')
           sendAutoCommand('start_following')
-          return { result: "ok: autonomous mode enabled" }
+          return { result: "ok: autonomous enabled" }
         }
 
         case 'disableAutonomous': {
           changeMode('manual')
           sendAutoCommand('stop_following')
-          return { result: "ok: autonomous mode disabled" }
+          return { result: "ok: autonomous disabled" }
         }
 
         case 'changeColor': {
@@ -279,60 +272,43 @@ export const useLiveAssistant = () => {
           const colorKey = availableColors.find(
             c => c.key === color.toLowerCase() || c.name.toLowerCase() === color.toLowerCase()
           )?.key
-          
+
           if (colorKey) {
             changeColor(colorKey)
-            return { result: `ok: changed color to ${color}` }
+            return { result: `ok: tracking ${color}` }
           }
-          return { result: `error: invalid color. Available: ${availableColors.map(c => c.name).join(', ')}` }
+          return { result: `error: unknown color` }
         }
 
         case 'enableHelicopterMode': {
-          console.log('Enabling helicopter mode - waiting for AI to finish speaking')
-          
-          // Check if AI is currently speaking
           if (audioSourcesRef.current.size > 0) {
-            // Wait for AI to finish speaking
             pendingHelicopterModeRef.current = true
-            return { result: "ok: helicopter mode queued - will start after AI finishes speaking" }
+            return { result: "ok: queued" }
           }
-          
-          // AI is not speaking, start helicopter mode immediately
           enableHelicopterModeNow()
-          return { result: "ok: helicopter mode enabled" }
+          return { result: "ok: helicopter enabled" }
         }
 
         case 'disableHelicopterMode': {
-          console.log('Disabling helicopter mode')
-          
-          // Clear helicopter mode interval
-          if ((globalThis as any).__helicopterModeInterval) {
-            clearInterval((globalThis as any).__helicopterModeInterval)
-            keepAliveIntervalsRef.current.delete((globalThis as any).__helicopterModeInterval)
-            ;(globalThis as any).__helicopterModeInterval = null
-          }
-          
-          // Stop the robot
+          clearGlobalInterval('__helicopterModeInterval')
           sendManualControl('stop')
-          
-          // Stop helicopter audio
-          if (helicopterAudioRef.current) {
-            helicopterAudioRef.current.pause()
-            helicopterAudioRef.current.currentTime = 0
+          const audio = helicopterAudioRef.current
+          if (audio) {
+            audio.pause()
+            audio.currentTime = 0
             helicopterAudioRef.current = null
           }
-          
-          return { result: "ok: helicopter mode disabled" }
+          return { result: "ok: helicopter disabled" }
         }
 
         default:
-          return { result: `error: unknown function ${functionName}` }
+          return { result: `error: unknown command` }
       }
     } catch (error) {
-      console.error('Error executing robot command:', error)
-      return { result: `error: ${error instanceof Error ? error.message : 'unknown error'}` }
+      console.error('Command error:', error)
+      return { result: `error: ${error instanceof Error ? error.message : 'failed'}` }
     }
-  }, [connected, sendManualControl, changeMode, sendAutoCommand, changeColor, availableColors, addMessage])
+  }, [connected, sendManualControl, changeMode, sendAutoCommand, changeColor, availableColors, addMessage, enableHelicopterModeNow])
 
   const executeCommandQueue = useCallback(async () => {
     if (isExecutingQueueRef.current || commandQueueRef.current.length === 0) {
@@ -384,11 +360,11 @@ export const useLiveAssistant = () => {
             queuedCommandsRef.current.set(command.id, queuedCmd)
             setQueuedCommands(Array.from(queuedCommandsRef.current.values()))
             
-            // Remove completed command after a short delay
+            // Remove completed command quickly
             setTimeout(() => {
               queuedCommandsRef.current.delete(command.id)
               setQueuedCommands(Array.from(queuedCommandsRef.current.values()))
-            }, 500) // Reduced from 2000ms to 500ms
+            }, 300) // Fast cleanup
           }
         } catch (error) {
           console.error('Command execution error:', error)
@@ -397,12 +373,12 @@ export const useLiveAssistant = () => {
             queuedCmd.status = 'error'
             queuedCommandsRef.current.set(command.id, queuedCmd)
             setQueuedCommands(Array.from(queuedCommandsRef.current.values()))
-            addMessage(MessageSender.System, `Error executing: ${queuedCmd.displayText}`)
+            addMessage(MessageSender.System, `❌ ${queuedCmd.displayText}`)
           }
         }
         
-        // Minimal delay between commands for faster execution
-        await new Promise(resolve => setTimeout(resolve, 50)) // Reduced from 200ms to 50ms
+        // Fast command execution
+        await new Promise(resolve => setTimeout(resolve, 30))
       }
     }
 
@@ -412,26 +388,21 @@ export const useLiveAssistant = () => {
   }, [executeRobotCommand, addMessage])
 
   const formatCommandDisplay = useCallback((functionName: string, args: any): string => {
-    if (functionName === 'moveRobot') {
-      const { direction, duration, speed } = args
-      if (direction === 'stop') {
-        return 'Stop robot'
+    switch (functionName) {
+      case 'moveRobot': {
+        const { direction, duration, speed } = args
+        if (direction === 'stop') return 'Stop'
+        const dur = duration ? ` ${duration}s` : ''
+        const spd = speed && speed !== 75 ? ` @${speed}%` : ''
+        return `${direction}${dur}${spd}`
       }
-      const durationText = duration ? ` for ${duration}s` : ' continuously'
-      const speedText = speed && speed !== 75 ? ` @ ${speed}%` : ''
-      return `Move ${direction}${durationText}${speedText}`
-    } else if (functionName === 'enableAutonomous') {
-      return 'Enable autonomous mode'
-    } else if (functionName === 'disableAutonomous') {
-      return 'Disable autonomous mode'
-    } else if (functionName === 'changeColor') {
-      return `Change color to ${args.color}`
-    } else if (functionName === 'enableHelicopterMode') {
-      return 'Enable helicopter mode (spin right @ 100%)'
-    } else if (functionName === 'disableHelicopterMode') {
-      return 'Disable helicopter mode'
+      case 'enableAutonomous': return 'Auto ON'
+      case 'disableAutonomous': return 'Auto OFF'
+      case 'changeColor': return `Track ${args.color}`
+      case 'enableHelicopterMode': return 'Helicopter 🚁'
+      case 'disableHelicopterMode': return 'Stop helicopter'
+      default: return functionName
     }
-    return `${functionName}(${JSON.stringify(args)})`
   }, [])
 
   const queueCommand = useCallback((functionName: string, args: any) => {
@@ -462,15 +433,11 @@ export const useLiveAssistant = () => {
         command.status = 'cancelled'
         queuedCommandsRef.current.set(id, command)
         setQueuedCommands(Array.from(queuedCommandsRef.current.values()))
-        
-        // Remove from execution queue
         commandQueueRef.current = commandQueueRef.current.filter(cmd => cmd.id !== id)
-        addMessage(MessageSender.System, `Cancelled: ${command.displayText}`)
+        addMessage(MessageSender.System, `⛔ Cancelled`)
       } else if (command.status === 'executing') {
-        // For executing commands, we can't fully cancel but we can stop the robot
-        addMessage(MessageSender.System, `Stopping current command: ${command.displayText}`)
+        addMessage(MessageSender.System, `⛔ Stopping`)
         sendManualControl('stop')
-        // Mark as cancelled and remove from queue
         command.status = 'cancelled'
         queuedCommandsRef.current.set(id, command)
         setQueuedCommands(Array.from(queuedCommandsRef.current.values()))
@@ -480,92 +447,61 @@ export const useLiveAssistant = () => {
   }, [addMessage, sendManualControl])
 
   const cancelAllQueuedCommands = useCallback(() => {
-    const cancelledCount = Array.from(queuedCommandsRef.current.values()).filter(
-      cmd => cmd.status === 'pending' || cmd.status === 'executing'
-    ).length
-    
-    // Cancel all pending and executing commands
-    queuedCommandsRef.current.forEach((cmd, id) => {
-      if (cmd.status === 'pending' || cmd.status === 'executing') {
-        cmd.status = 'cancelled'
-        queuedCommandsRef.current.set(id, cmd)
-      }
+    const cancelledCount = Array.from(queuedCommandsRef.current.values())
+      .filter(cmd => cmd.status === 'pending' || cmd.status === 'executing').length
+
+    // Cancel commands
+    queuedCommandsRef.current.forEach(cmd => {
+      if (cmd.status === 'pending' || cmd.status === 'executing') cmd.status = 'cancelled'
     })
-    
-    // Clear execution queue
+
     commandQueueRef.current = []
     isExecutingQueueRef.current = false
     setQueuedCommands(Array.from(queuedCommandsRef.current.values()))
-    
-    // Stop any ongoing movements and helicopter mode
-    keepAliveIntervalsRef.current.forEach(interval => clearInterval(interval))
+
+    // Clear intervals
+    keepAliveIntervalsRef.current.forEach(clearInterval)
     keepAliveIntervalsRef.current.clear()
-    if ((globalThis as any).__robotKeepAliveInterval) {
-      clearInterval((globalThis as any).__robotKeepAliveInterval)
-      ;(globalThis as any).__robotKeepAliveInterval = null
-    }
-    if ((globalThis as any).__helicopterModeInterval) {
-      clearInterval((globalThis as any).__helicopterModeInterval)
-      ;(globalThis as any).__helicopterModeInterval = null
-    }
-    // Stop helicopter audio
-    if (helicopterAudioRef.current) {
-      helicopterAudioRef.current.pause()
-      helicopterAudioRef.current.currentTime = 0
+    clearGlobalInterval('__robotKeepAliveInterval')
+    clearGlobalInterval('__helicopterModeInterval')
+
+    // Stop audio
+    const audio = helicopterAudioRef.current
+    if (audio) {
+      audio.pause()
+      audio.currentTime = 0
       helicopterAudioRef.current = null
     }
+
     sendManualControl('stop')
-    
-    if (cancelledCount > 0) {
-      addMessage(MessageSender.System, `Cancelled ${cancelledCount} command(s)`)
-    }
+    if (cancelledCount > 0) addMessage(MessageSender.System, `⛔ Cancelled ${cancelledCount}`)
   }, [sendManualControl, addMessage])
 
   const stopListening = useCallback(() => {
-    // Clear audio buffer flush interval
-    if ((globalThis as any).__audioBufferFlushInterval) {
-      clearInterval((globalThis as any).__audioBufferFlushInterval)
-      ;(globalThis as any).__audioBufferFlushInterval = null
-    }
-    
-    // Stop microphone tracks
-    mediaStreamRef.current?.getTracks().forEach((track) => {
+    clearGlobalInterval('__audioBufferFlushInterval')
+
+    // Stop microphone
+    mediaStreamRef.current?.getTracks().forEach(track => {
       track.stop()
       track.enabled = false
     })
-    
-    // Disconnect audio processor
-    try {
-      scriptProcessorRef.current?.disconnect()
-    } catch (e) {
-      // Already disconnected
+
+    // Disconnect processor
+    try { scriptProcessorRef.current?.disconnect() } catch {}
+
+    // Close contexts
+    if (inputAudioContextRef.current?.state !== 'closed') {
+      inputAudioContextRef.current?.close().catch(console.error)
     }
-    
-    // Close audio contexts gracefully
-    if (inputAudioContextRef.current && inputAudioContextRef.current.state !== 'closed') {
-      inputAudioContextRef.current.close().catch(console.error)
-    }
-    if (outputAudioContextRef.current && outputAudioContextRef.current.state !== 'closed') {
-      outputAudioContextRef.current.close().catch(console.error)
+    if (outputAudioContextRef.current?.state !== 'closed') {
+      outputAudioContextRef.current?.close().catch(console.error)
     }
 
-    // Stop all audio playback
-    audioSourcesRef.current.forEach(source => {
-      try {
-        source.stop()
-      } catch (e) {
-        // Source may already be stopped
-      }
-    })
-    audioSourcesRef.current.clear()
-    
+    stopAllAudioSources(audioSourcesRef.current)
+
     // Close session
     sessionPromiseRef.current?.then(session => {
-      try {
-        session.close()
-      } catch (e) {
-        console.error('Error closing session:', e)
-      }
+      try { session.close() } catch (e) { console.error('Close error:', e) }
     }).catch(console.error)
 
     // Clear refs
@@ -576,54 +512,38 @@ export const useLiveAssistant = () => {
     inputAudioContextRef.current = null
     outputAudioContextRef.current = null
     nextStartTimeRef.current = 0
-    
-    setStatus(currentStatus => {
-      if (currentStatus === AssistantStatus.Listening || currentStatus === AssistantStatus.Processing) {
-        return AssistantStatus.Ready
-      }
-      return currentStatus
-    })
-    
-    addMessage(MessageSender.System, "🎤 Microphone stopped")
+
+    setStatus(s => (s === AssistantStatus.Listening || s === AssistantStatus.Processing)
+      ? AssistantStatus.Ready : s)
+
+    addMessage(MessageSender.System, "🎤 Stopped")
   }, [addMessage])
 
   const handleLiveError = useCallback((error: ErrorEvent) => {
-    console.error('Live session error:', error)
-    
-    let userMessage = `An API or network error occurred: ${error.message || 'Please check your connection and try again.'}`
-    
-    if (error.message?.includes('The service is currently unavailable')) {
-      userMessage = 'The voice assistant service is temporarily unavailable. Please wait a moment and try again.'
+    console.error('Live error:', error)
+
+    let msg = "❌ Connection error"
+
+    if (error.message?.includes('unavailable')) {
+      msg = '❌ Service unavailable. Try again.'
+    } else if (error.message?.includes('quota')) {
+      msg = '❌ API quota exceeded'
+    } else if (error.message?.includes('network')) {
+      msg = '❌ Network error'
     }
 
-    addMessage(MessageSender.System, userMessage)
+    addMessage(MessageSender.System, msg)
     setStatus(AssistantStatus.Error)
   }, [addMessage])
 
   const handleLiveMessage = useCallback(async (message: LiveServerMessage) => {
     if (message.serverContent) {
-      // Handle input transcription (user speech) - improved handling
+      // Handle input transcription (user speech)
       if (message.serverContent.inputTranscription) {
         const text = message.serverContent.inputTranscription.text.trim()
-        if (text && text.length > 0) {
-          // Update status to show we're receiving input
-          setStatus(currentStatus => {
-            if (currentStatus === AssistantStatus.Ready) {
-              return AssistantStatus.Listening
-            }
-            return currentStatus
-          })
-          
-          setMessages(prev => {
-            const lastMessage = prev[prev.length - 1]
-            // If last message was from user and was recent (within 2 seconds), append to it
-            if (lastMessage?.sender === MessageSender.User && lastMessage.text) {
-              const updatedMessage = { ...lastMessage, text: lastMessage.text + ' ' + text, timestamp: getTimestamp() }
-              return [...prev.slice(0, -1), updatedMessage]
-            }
-            // Create new user message
-            return [...prev, { id: crypto.randomUUID(), sender: MessageSender.User, text, timestamp: getTimestamp() }]
-          })
+        if (text) {
+          setStatus(s => s === AssistantStatus.Ready ? AssistantStatus.Listening : s)
+          setMessages(prev => updateMessages(prev, MessageSender.User, text, getTimestamp()))
         }
       }
       
@@ -631,244 +551,142 @@ export const useLiveAssistant = () => {
       if (message.serverContent.outputTranscription) {
         const text = message.serverContent.outputTranscription.text.trim()
         if (text && text !== lastProcessedTranscriptionRef.current) {
-          // Prevent duplicate transcriptions
           lastProcessedTranscriptionRef.current = text
-          
-          // AI is speaking - stop listening
+
+          // AI speaking - disable mic
           if (!isAISpeakingRef.current) {
             isAISpeakingRef.current = true
             shouldListenRef.current = false
             setStatus(AssistantStatus.Processing)
-            
-            // Temporarily disable microphone input
-            mediaStreamRef.current?.getAudioTracks().forEach(track => {
-              track.enabled = false
-            })
+            setMicEnabled(mediaStreamRef.current, false)
           }
-          
-          setMessages(prev => {
-            const lastMessage = prev[prev.length - 1]
-            // Only append if the text is new and not already contained in the message
-            if (lastMessage?.sender === MessageSender.Assistant && lastMessage.text && !lastMessage.text.includes(text)) {
-              // Append to existing assistant message
-              const updatedMessage = { ...lastMessage, text: lastMessage.text + ' ' + text, timestamp: getTimestamp() }
-              return [...prev.slice(0, -1), updatedMessage]
-            } else if (!lastMessage?.text?.includes(text)) {
-              // Create new assistant message only if text is not already present
-              return [...prev, { id: crypto.randomUUID(), sender: MessageSender.Assistant, text, timestamp: getTimestamp() }]
-            }
-            // Text already exists, don't add duplicate
-            return prev
-          })
+
+          setMessages(prev => updateMessages(prev, MessageSender.Assistant, text, getTimestamp()))
         }
       }
       
       // Handle turn completion
       if (message.serverContent.turnComplete) {
-        // Reset transcription tracking for new turn
         lastProcessedTranscriptionRef.current = ""
-        
-        // If no audio is playing, we can resume listening immediately
+
         if (audioSourcesRef.current.size === 0) {
           isAISpeakingRef.current = false
           shouldListenRef.current = true
-          
-          // Smoothly re-enable microphone input for fluent listening
-          mediaStreamRef.current?.getAudioTracks().forEach(track => {
-            track.enabled = true
-          })
-          
-          // Smooth transition to listening state
+          setMicEnabled(mediaStreamRef.current, true)
           setStatus(AssistantStatus.Listening)
-          
-          // Execute pending commands if any (only once per turn) - execute immediately for speed
+
+          // Execute pending commands
           if (pendingCommandsRef.current.length > 0 && !commandsExecutedForTurnRef.current) {
             commandsExecutedForTurnRef.current = true
-            // Execute immediately without delay
-            const commandsToExecute = [...pendingCommandsRef.current]
+            const commands = [...pendingCommandsRef.current]
             pendingCommandsRef.current = []
-            commandsToExecute.forEach(cmd => {
-              queueCommand(cmd.functionName, cmd.args)
-            })
-            // Reset flag quickly to allow next turn
+            commands.forEach(cmd => queueCommand(cmd.functionName, cmd.args))
             setTimeout(() => {
               commandsExecutedForTurnRef.current = false
               currentTurnIdRef.current = null
-            }, 300) // Reduced from 1000ms to 300ms
+            }, 200)
           }
-          
-          // Legacy helicopter mode handling - execute immediately
+
           if (pendingHelicopterModeRef.current && !commandsExecutedForTurnRef.current) {
             pendingHelicopterModeRef.current = false
-            enableHelicopterModeNow() // Execute immediately, no delay
+            enableHelicopterModeNow()
           }
         }
-        // If audio is still playing, the audio 'ended' event will handle resuming listening
       }
       
-      // Handle interruptions - cancel any pending commands
+      // Handle interruptions
       if (message.serverContent.interrupted) {
-        const pendingCount = Array.from(queuedCommandsRef.current.values()).filter(
-          cmd => cmd.status === 'pending'
-        ).length
-        
-        if (pendingCount > 0) {
-          queuedCommandsRef.current.forEach((cmd, id) => {
-            if (cmd.status === 'pending') {
-              cmd.status = 'cancelled'
-              queuedCommandsRef.current.set(id, cmd)
-            }
-          })
-          commandQueueRef.current = []
-          setQueuedCommands(Array.from(queuedCommandsRef.current.values()))
-        }
-        
-        // Stop listening immediately on interruption
+        queuedCommandsRef.current.forEach(cmd => {
+          if (cmd.status === 'pending') cmd.status = 'cancelled'
+        })
+        commandQueueRef.current = []
+        setQueuedCommands(Array.from(queuedCommandsRef.current.values()))
+
         shouldListenRef.current = false
         isAISpeakingRef.current = false
-        
-        // Disable microphone
-        mediaStreamRef.current?.getAudioTracks().forEach(track => {
-          track.enabled = false
-        })
-        
-        // Set status to Ready (user must manually resume)
+        setMicEnabled(mediaStreamRef.current, false)
         setStatus(AssistantStatus.Ready)
       }
     }
 
     const base64Audio = message.serverContent?.modelTurn?.parts[0]?.inlineData?.data
     if (base64Audio) {
-      // AI is speaking - stop listening
+      // AI speaking
       if (!isAISpeakingRef.current) {
         isAISpeakingRef.current = true
         shouldListenRef.current = false
         setStatus(AssistantStatus.Processing)
-        
-        // Temporarily disable microphone input
-        mediaStreamRef.current?.getAudioTracks().forEach(track => {
-          track.enabled = false
-        })
+        setMicEnabled(mediaStreamRef.current, false)
       }
-      
+
       if (!outputAudioContextRef.current || outputAudioContextRef.current.state === 'closed') {
         outputAudioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 24000 })
       }
-      const outputAudioContext = outputAudioContextRef.current
-      
-      nextStartTimeRef.current = Math.max(
-        nextStartTimeRef.current,
-        outputAudioContext.currentTime,
-      )
-      
-      const audioBuffer = await decodeAudioData(decode(base64Audio), outputAudioContext, 24000, 1)
-      
-      const source = outputAudioContext.createBufferSource()
+      const ctx = outputAudioContextRef.current
+
+      nextStartTimeRef.current = Math.max(nextStartTimeRef.current, ctx.currentTime)
+      const audioBuffer = await decodeAudioData(decode(base64Audio), ctx, 24000, 1)
+
+      const source = ctx.createBufferSource()
       source.buffer = audioBuffer
-      source.connect(outputAudioContext.destination)
+      source.connect(ctx.destination)
 
       source.addEventListener('ended', () => {
         audioSourcesRef.current.delete(source)
-        
-        // If all audio is done, resume listening
+
         if (audioSourcesRef.current.size === 0) {
           isAISpeakingRef.current = false
           shouldListenRef.current = true
-          
-          // Smoothly re-enable microphone input for fluent, continuous listening
-          mediaStreamRef.current?.getAudioTracks().forEach(track => {
-            track.enabled = true
-          })
-          
-          // Smooth, immediate transition to listening for fluent conversation flow
+          setMicEnabled(mediaStreamRef.current, true)
           setStatus(AssistantStatus.Listening)
-          
-          // Execute pending commands if any (only if not already executed for this turn) - execute immediately
+
+          // Execute pending commands
           if (pendingCommandsRef.current.length > 0 && !commandsExecutedForTurnRef.current) {
             commandsExecutedForTurnRef.current = true
-            // Execute immediately without delay
-            const commandsToExecute = [...pendingCommandsRef.current]
+            const commands = [...pendingCommandsRef.current]
             pendingCommandsRef.current = []
-            commandsToExecute.forEach(cmd => {
-              queueCommand(cmd.functionName, cmd.args)
-            })
-            // Reset flag quickly to allow next turn
-            setTimeout(() => {
-              commandsExecutedForTurnRef.current = false
-            }, 300) // Reduced from 1000ms to 300ms
+            commands.forEach(cmd => queueCommand(cmd.functionName, cmd.args))
+            setTimeout(() => { commandsExecutedForTurnRef.current = false }, 200)
           }
-          
-          // Legacy helicopter mode handling - execute immediately
+
           if (pendingHelicopterModeRef.current && !commandsExecutedForTurnRef.current) {
             pendingHelicopterModeRef.current = false
-            enableHelicopterModeNow() // Execute immediately, no delay
+            enableHelicopterModeNow()
           }
         }
       })
-      
+
       source.start(nextStartTimeRef.current)
       nextStartTimeRef.current += audioBuffer.duration
       audioSourcesRef.current.add(source)
     }
 
-    // Handle audio interruption (already handled above in serverContent.interrupted)
-    // This is for backward compatibility
+    // Handle backward compatibility for interruptions
     if (message.serverContent?.interrupted) {
-      // Stop all audio playback immediately
-      audioSourcesRef.current.forEach(source => {
-        try {
-          source.stop()
-        } catch (e) {
-          // Source may already be stopped
-        }
-      })
-      audioSourcesRef.current.clear()
+      stopAllAudioSources(audioSourcesRef.current)
       nextStartTimeRef.current = 0
-      
-      // Cancel pending commands and helicopter mode if interrupted
       pendingCommandsRef.current = []
-      if (pendingHelicopterModeRef.current) {
-        pendingHelicopterModeRef.current = false
-      }
-      
-      // Reset turn tracking on interruption
+      pendingHelicopterModeRef.current = false
       commandsExecutedForTurnRef.current = false
       currentTurnIdRef.current = null
       lastProcessedTranscriptionRef.current = ""
-      
-      // STOP listening after interruption - do NOT resume automatically
       isAISpeakingRef.current = false
-      shouldListenRef.current = false  // Explicitly disable listening
-      
-      // Keep microphone disabled - user must manually start listening again
-      mediaStreamRef.current?.getAudioTracks().forEach(track => {
-        track.enabled = false
-      })
-      
-      // Set status to Ready (not Listening) - user must manually start listening
+      shouldListenRef.current = false
+      setMicEnabled(mediaStreamRef.current, false)
       setStatus(AssistantStatus.Ready)
-      
-      addMessage(MessageSender.System, "⚠️ Interrupted. Listening stopped. Click the microphone to resume.")
+      addMessage(MessageSender.System, "⚠️ Interrupted")
     }
 
     if (message.toolCall) {
-      // Stop listening when AI starts processing commands
       isAISpeakingRef.current = true
       shouldListenRef.current = false
       setStatus(AssistantStatus.Processing)
-      
-      // Temporarily disable microphone input
-      mediaStreamRef.current?.getAudioTracks().forEach(track => {
-        track.enabled = false
-      })
-      
-      // Store function calls as pending - they'll execute after AI finishes responding
+      setMicEnabled(mediaStreamRef.current, false)
+
       const functionCalls = message.toolCall.functionCalls
-      console.log(`Received ${functionCalls.length} command(s) - waiting for response to complete`)
-      
-      // Add to pending commands instead of executing immediately (check for duplicates)
+
+      // Add to pending (deduplicated)
       for (const fc of functionCalls) {
-        // Check for duplicates before adding
         const isDuplicate = pendingCommandsRef.current.some(
           cmd => cmd.functionName === fc.name && JSON.stringify(cmd.args) === JSON.stringify(fc.args)
         )
@@ -876,44 +694,29 @@ export const useLiveAssistant = () => {
           pendingCommandsRef.current.push({ functionName: fc.name, args: fc.args, id: crypto.randomUUID() })
         }
       }
-      
-      // Send immediate acknowledgment (commands will execute after response completes)
-      sessionPromiseRef.current?.then((session) => {
-        for (const fc of functionCalls) {
+
+      // Acknowledge
+      sessionPromiseRef.current?.then(session => {
+        functionCalls.forEach(fc => {
           session.sendToolResponse({
-            functionResponses: {
-              id: fc.id,
-              name: fc.name,
-              response: { result: "ok: queued - will execute after response completes" },
-            }
+            functionResponses: { id: fc.id, name: fc.name, response: { result: "ok: queued" } }
           })
-        }
+        })
       }).catch(console.error)
     }
   }, [addMessage, getTimestamp, queueCommand, executeCommandQueue])
 
   const startListening = useCallback(async () => {
     if (!apiKey) {
-      addMessage(MessageSender.System, "❌ Gemini API key not configured. Please set NEXT_PUBLIC_GEMINI_API_KEY in .env.local")
+      addMessage(MessageSender.System, "❌ API key missing")
       return
     }
 
     if (status === AssistantStatus.Listening) return
-    
-    // Stop any ongoing audio output
-    audioSourcesRef.current.forEach(source => {
-      try {
-        source.stop()
-      } catch (e) {
-        // Source may already be stopped
-      }
-    })
-    audioSourcesRef.current.clear()
-    
-    // Enable listening when manually started
+
+    stopAllAudioSources(audioSourcesRef.current)
     shouldListenRef.current = true
     isAISpeakingRef.current = false
-    
     setStatus(AssistantStatus.Listening)
     nextStartTimeRef.current = 0
 
@@ -1233,57 +1036,54 @@ export const useLiveAssistant = () => {
       lowpassFilter.connect(processor)
       processor.connect(context.destination)
       
-      addMessage(MessageSender.System, "🎤 Microphone active. Start speaking...")
+      addMessage(MessageSender.System, "🎤 Listening")
 
     } catch (err: unknown) {
-      console.error("Error starting listener:", err)
-      let errorMessage = "An unknown error occurred while trying to start the microphone."
+      console.error("Mic error:", err)
+      let msg = "❌ Microphone error"
+
       if (err instanceof Error) {
         switch (err.name) {
           case 'NotAllowedError':
-            errorMessage = '❌ Microphone permission denied. Please allow microphone access in your browser settings and refresh the page.'
+            msg = '❌ Mic permission denied'
             break
           case 'NotFoundError':
-            errorMessage = '❌ No microphone found. Please ensure a microphone is connected and enabled.'
+            msg = '❌ No microphone found'
             break
           case 'NotReadableError':
-            errorMessage = '❌ Microphone hardware error. It might be in use by another application.'
+            msg = '❌ Mic in use by another app'
             break
           case 'OverconstrainedError':
-            errorMessage = '❌ Microphone constraints not supported. Trying with default settings...'
+            msg = '❌ Mic not supported'
             break
           default:
-            errorMessage = `❌ Could not start microphone. Error: ${err.message}`
+            msg = `❌ ${err.message || 'Mic failed'}`
             break
         }
       }
-      addMessage(MessageSender.System, errorMessage)
+
+      addMessage(MessageSender.System, msg)
       setStatus(AssistantStatus.Error)
     }
-  }, [status, apiKey, handleLiveMessage, handleLiveError, addMessage])
+  }, [status, apiKey, handleLiveMessage, handleLiveError, addMessage, getTimestamp])
   
   const sendTextMessage = useCallback(async (text: string) => {
     if (!text.trim() || !apiKey) return
 
     addMessage(MessageSender.User, text)
     setStatus(AssistantStatus.Processing)
-    
-    // Reset turn tracking for new text message
     commandsExecutedForTurnRef.current = false
     currentTurnIdRef.current = Date.now().toString()
     lastProcessedTranscriptionRef.current = ""
-    
+
     try {
       const stream = await processTextMessage(apiKey, text)
       let firstChunk = true
       let lastChunkText = ""
 
       for await (const chunk of stream) {
-        if (chunk.functionCalls && chunk.functionCalls.length > 0) {
-          // Store function calls as pending - they'll execute after AI finishes responding
-          console.log(`Received ${chunk.functionCalls.length} command(s) from text input - waiting for response to complete`)
+        if (chunk.functionCalls?.length > 0) {
           for (const fc of chunk.functionCalls) {
-            // Check for duplicates before adding
             const isDuplicate = pendingCommandsRef.current.some(
               cmd => cmd.functionName === fc.name && JSON.stringify(cmd.args) === JSON.stringify(fc.args)
             )
@@ -1291,49 +1091,37 @@ export const useLiveAssistant = () => {
               pendingCommandsRef.current.push({ functionName: fc.name, args: fc.args, id: crypto.randomUUID() })
             }
           }
-          // Commands will execute after response completes (handled in turnComplete/audio ended handlers)
-          break 
+          break
         }
-        
+
         const chunkText = chunk.text
         if (chunkText && chunkText !== lastChunkText) {
           lastChunkText = chunkText
-          setMessages(prev => {
-            const lastMessage = prev[prev.length - 1]
-            // Only append if text is new and not already contained
-            if (!firstChunk && lastMessage?.sender === MessageSender.Assistant && lastMessage.text && !lastMessage.text.includes(chunkText)) {
-              const updatedMessage = { ...lastMessage, text: lastMessage.text + chunkText, timestamp: getTimestamp() }
-              return [...prev.slice(0, -1), updatedMessage]
-            } else if (firstChunk || !lastMessage?.text?.includes(chunkText)) {
-              firstChunk = false
-              return [...prev, { id: crypto.randomUUID(), sender: MessageSender.Assistant, text: chunkText, timestamp: getTimestamp() }]
-            }
-            return prev
-          })
+          setMessages(prev => updateMessages(
+            prev,
+            MessageSender.Assistant,
+            chunkText,
+            getTimestamp(),
+            !firstChunk
+          ))
+          firstChunk = false
         }
       }
     } catch (error) {
-      console.error("Error sending text message:", error)
-      addMessage(MessageSender.System, "Sorry, I encountered an error.")
+      console.error("Text error:", error)
+      addMessage(MessageSender.System, "❌ Error")
     } finally {
       setStatus(AssistantStatus.Ready)
-      
-      // After text response completes, execute any pending commands (only once) - execute immediately
+
       if (pendingCommandsRef.current.length > 0 && !commandsExecutedForTurnRef.current) {
         commandsExecutedForTurnRef.current = true
-        // Execute immediately without delay
-        const commandsToExecute = [...pendingCommandsRef.current]
+        const commands = [...pendingCommandsRef.current]
         pendingCommandsRef.current = []
-        commandsToExecute.forEach(cmd => {
-          queueCommand(cmd.functionName, cmd.args)
-        })
-        // Reset flag quickly
-        setTimeout(() => {
-          commandsExecutedForTurnRef.current = false
-        }, 300) // Reduced from 1000ms to 300ms
+        commands.forEach(cmd => queueCommand(cmd.functionName, cmd.args))
+        setTimeout(() => { commandsExecutedForTurnRef.current = false }, 200)
       }
     }
-  }, [apiKey, addMessage, getTimestamp, queueCommand, executeCommandQueue])
+  }, [apiKey, addMessage, getTimestamp, queueCommand])
 
   useEffect(() => {
     if (status === AssistantStatus.Error) {
@@ -1363,47 +1151,31 @@ export const useLiveAssistant = () => {
   }, [stopListening])
 
   const emergencyStopAll = useCallback(() => {
-    console.log('EMERGENCY STOP: Stopping everything including helicopter mode and audio')
-    
-    // Stop helicopter mode
-    if ((globalThis as any).__helicopterModeInterval) {
-      clearInterval((globalThis as any).__helicopterModeInterval)
-      keepAliveIntervalsRef.current.delete((globalThis as any).__helicopterModeInterval)
-      ;(globalThis as any).__helicopterModeInterval = null
-    }
-    
-    // Stop helicopter audio
-    if (helicopterAudioRef.current) {
-      helicopterAudioRef.current.pause()
-      helicopterAudioRef.current.currentTime = 0
+    // Stop intervals
+    clearGlobalInterval('__helicopterModeInterval')
+    clearGlobalInterval('__robotKeepAliveInterval')
+    keepAliveIntervalsRef.current.forEach(clearInterval)
+    keepAliveIntervalsRef.current.clear()
+
+    // Stop audio
+    const audio = helicopterAudioRef.current
+    if (audio) {
+      audio.pause()
+      audio.currentTime = 0
       helicopterAudioRef.current = null
     }
-    
-    // Stop all keep-alive intervals
-    keepAliveIntervalsRef.current.forEach(interval => clearInterval(interval))
-    keepAliveIntervalsRef.current.clear()
-    if ((globalThis as any).__robotKeepAliveInterval) {
-      clearInterval((globalThis as any).__robotKeepAliveInterval)
-      ;(globalThis as any).__robotKeepAliveInterval = null
-    }
-    
-    // Cancel all queued commands
-    queuedCommandsRef.current.forEach((cmd, id) => {
-      if (cmd.status === 'pending' || cmd.status === 'executing') {
-        cmd.status = 'cancelled'
-        queuedCommandsRef.current.set(id, cmd)
-      }
+
+    // Cancel commands
+    queuedCommandsRef.current.forEach(cmd => {
+      if (cmd.status === 'pending' || cmd.status === 'executing') cmd.status = 'cancelled'
     })
     commandQueueRef.current = []
     isExecutingQueueRef.current = false
     setQueuedCommands(Array.from(queuedCommandsRef.current.values()))
-    
-    // Stop listening if active
-    if (status === AssistantStatus.Listening || status === AssistantStatus.Processing) {
-      stopListening()
-    }
-    
-    addMessage(MessageSender.System, "🚨 EMERGENCY STOP: All systems stopped including helicopter mode and audio")
+
+    if (status === AssistantStatus.Listening || status === AssistantStatus.Processing) stopListening()
+
+    addMessage(MessageSender.System, "🚨 EMERGENCY STOP")
   }, [status, stopListening, addMessage])
 
   // Store emergency stop function globally so emergency stop component can access it
