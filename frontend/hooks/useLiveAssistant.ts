@@ -95,7 +95,7 @@ export const useLiveAssistant = () => {
     {
       id: crypto.randomUUID(),
       sender: MessageSender.Assistant,
-      text: "Ready. What should I do?",
+      text: "Hey! 👋 Ready to have fun? Try 'dance', 'patrol', 'celebrate', or 'helicopter mode'! 🎉",
       timestamp: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
     },
   ])
@@ -301,6 +301,125 @@ export const useLiveAssistant = () => {
           return { result: "ok: helicopter disabled" }
         }
 
+        case 'danceMode': {
+          // Fun dance routine: spin right, spin left, forward, back
+          const danceRoutine = async () => {
+            clearGlobalInterval('__robotKeepAliveInterval')
+            clearGlobalInterval('__helicopterModeInterval')
+
+            // Spin right
+            sendManualControl('right', 100)
+            await new Promise(resolve => setTimeout(resolve, 800))
+
+            // Spin left
+            sendManualControl('left', 100)
+            await new Promise(resolve => setTimeout(resolve, 800))
+
+            // Forward shimmy
+            sendManualControl('forward', 80)
+            await new Promise(resolve => setTimeout(resolve, 400))
+            sendManualControl('stop')
+            await new Promise(resolve => setTimeout(resolve, 200))
+
+            // Backward shimmy
+            sendManualControl('backward', 80)
+            await new Promise(resolve => setTimeout(resolve, 400))
+            sendManualControl('stop')
+            await new Promise(resolve => setTimeout(resolve, 200))
+
+            // Final spin
+            sendManualControl('right', 100)
+            await new Promise(resolve => setTimeout(resolve, 600))
+            sendManualControl('stop')
+          }
+
+          danceRoutine().catch(console.error)
+          return { result: "ok: dancing! 💃" }
+        }
+
+        case 'patrolMode': {
+          // Square patrol pattern
+          const patrolRoutine = async () => {
+            clearGlobalInterval('__robotKeepAliveInterval')
+            clearGlobalInterval('__helicopterModeInterval')
+
+            for (let i = 0; i < 4; i++) {
+              // Move forward
+              sendManualControl('forward', 75)
+              await new Promise(resolve => setTimeout(resolve, 1500))
+              sendManualControl('stop')
+              await new Promise(resolve => setTimeout(resolve, 300))
+
+              // Turn right 90 degrees
+              sendManualControl('right', 75)
+              await new Promise(resolve => setTimeout(resolve, 500))
+              sendManualControl('stop')
+              await new Promise(resolve => setTimeout(resolve, 300))
+            }
+          }
+
+          patrolRoutine().catch(console.error)
+          return { result: "ok: on patrol 🎯" }
+        }
+
+        case 'celebrateMode': {
+          // Victory celebration: multiple spins and moves
+          const celebrateRoutine = async () => {
+            clearGlobalInterval('__robotKeepAliveInterval')
+            clearGlobalInterval('__helicopterModeInterval')
+
+            // Victory spins
+            for (let i = 0; i < 3; i++) {
+              sendManualControl('right', 100)
+              await new Promise(resolve => setTimeout(resolve, 600))
+              sendManualControl('stop')
+              await new Promise(resolve => setTimeout(resolve, 200))
+            }
+
+            // Jump forward and back
+            sendManualControl('forward', 100)
+            await new Promise(resolve => setTimeout(resolve, 300))
+            sendManualControl('stop')
+            await new Promise(resolve => setTimeout(resolve, 150))
+            sendManualControl('backward', 100)
+            await new Promise(resolve => setTimeout(resolve, 300))
+            sendManualControl('stop')
+            await new Promise(resolve => setTimeout(resolve, 150))
+
+            // Final celebration spin
+            sendManualControl('right', 100)
+            await new Promise(resolve => setTimeout(resolve, 1000))
+            sendManualControl('stop')
+          }
+
+          celebrateRoutine().catch(console.error)
+          return { result: "ok: party time! 🎉" }
+        }
+
+        case 'zigzagMode': {
+          // Zigzag pattern
+          const zigzagRoutine = async () => {
+            clearGlobalInterval('__robotKeepAliveInterval')
+            clearGlobalInterval('__helicopterModeInterval')
+
+            for (let i = 0; i < 4; i++) {
+              // Move forward
+              sendManualControl('forward', 75)
+              await new Promise(resolve => setTimeout(resolve, 800))
+
+              // Alternate between right and left turns
+              const direction = i % 2 === 0 ? 'right' : 'left'
+              sendManualControl(direction, 80)
+              await new Promise(resolve => setTimeout(resolve, 400))
+            }
+
+            sendManualControl('stop')
+          }
+
+          zigzagRoutine().catch(console.error)
+          return { result: "ok: zigzag! ⚡" }
+        }
+
         default:
           return { result: `error: unknown command` }
       }
@@ -401,6 +520,10 @@ export const useLiveAssistant = () => {
       case 'changeColor': return `Track ${args.color}`
       case 'enableHelicopterMode': return 'Helicopter 🚁'
       case 'disableHelicopterMode': return 'Stop helicopter'
+      case 'danceMode': return 'Dance Mode 💃'
+      case 'patrolMode': return 'Patrol Mode 🎯'
+      case 'celebrateMode': return 'Celebrate 🎉'
+      case 'zigzagMode': return 'Zigzag ⚡'
       default: return functionName
     }
   }, [])

@@ -167,10 +167,66 @@ class CommunicationServer:
             try:
                 known_distances = calibration_data.get("known_distances", [])
                 measured_areas = calibration_data.get("measured_areas", [])
-                # Would call tracker.calibrate_distance() here
+                self.color_tracker.calibrate_distance(known_distances, measured_areas)
                 return {"status": "success", "message": "Calibration completed"}
             except Exception as e:
                 raise HTTPException(status_code=400, detail=str(e))
+
+        @self.app.post("/api/color/extract")
+        async def extract_color_from_image(data: dict):
+            """Extract dominant color from uploaded image and set as custom tracking color."""
+            try:
+                import cv2
+                import numpy as np
+
+                # Get base64 image data
+                image_base64 = data.get("image", "")
+                if not image_base64:
+                    raise HTTPException(status_code=400, detail="No image data provided")
+
+                # Remove data URL prefix if present
+                if "," in image_base64:
+                    image_base64 = image_base64.split(",")[1]
+
+                # Decode base64 to image
+                image_bytes = base64.b64decode(image_base64)
+                nparr = np.frombuffer(image_bytes, np.uint8)
+                image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+
+                if image is None:
+                    raise HTTPException(status_code=400, detail="Invalid image data")
+
+                # Extract dominant color
+                from modules.tracking import ColorTracker
+                color_data = ColorTracker.extract_dominant_color_from_image(image)
+
+                # Set as custom color
+                self.color_tracker.set_custom_color(
+                    color_data['hsv_min'],
+                    color_data['hsv_max']
+                )
+
+                # Broadcast color change to all connected clients
+                await self.sio.emit('color_changed', {
+                    'color': 'custom',
+                    'display_name': 'Custom Color',
+                    'hsv_min': color_data['hsv_min'],
+                    'hsv_max': color_data['hsv_max'],
+                    'dominant_bgr': color_data['dominant_bgr'],
+                    'dominant_hsv': color_data['dominant_hsv']
+                })
+
+                logger.info(f"✓ Custom color extracted and set from uploaded image")
+
+                return {
+                    "status": "success",
+                    "message": "Custom color extracted and set successfully",
+                    "color_data": color_data
+                }
+
+            except Exception as e:
+                logger.error(f"Error extracting color from image: {e}", exc_info=True)
+                raise HTTPException(status_code=500, detail=str(e))
     
     def _setup_socket_events(self) -> None:
         """Setup Socket.IO event handlers."""

@@ -50,12 +50,19 @@ class ColorTracker:
         self.distance_calibration_factor = distance_calibration_factor
         self.known_marker_width_cm = known_marker_width_cm
         
-        # Morphological kernel for noise removal
-        self.kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-        
+        # Morphological kernels for noise removal (multiple sizes for better filtering)
+        self.kernel_small = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+        self.kernel_medium = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+        self.kernel_large = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+
         # Previous detection for stability check
         self.prev_centroid: Optional[Tuple[int, int]] = None
         self.stable_detections = 0
+
+        # Enable advanced filtering options
+        self.use_gaussian_blur = True
+        self.use_bilateral_filter = False  # More expensive but preserves edges
+        self.adaptive_threshold = False     # Future enhancement
     
     def set_color(self, color_name: str) -> bool:
         """
@@ -126,16 +133,27 @@ class ColorTracker:
             return self._empty_result()
         
         try:
+            # Apply Gaussian blur to reduce noise before processing
+            if self.use_gaussian_blur:
+                frame = cv2.GaussianBlur(frame, (5, 5), 0)
+            elif self.use_bilateral_filter:
+                frame = cv2.bilateralFilter(frame, 9, 75, 75)
+
             # Convert BGR to HSV
             hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
-            
+
             # Color threshold
             mask = cv2.inRange(hsv, self.hsv_min, self.hsv_max)
-            
-            # Morphological operations to remove noise (improved based on reference)
-            # Erode to remove small noise, then dilate to restore object size
-            mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, self.kernel, iterations=1)
-            mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, self.kernel, iterations=2)
+
+            # Enhanced morphological operations for better noise removal
+            # 1. Small opening to remove tiny noise
+            mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, self.kernel_small, iterations=1)
+            # 2. Medium closing to fill small gaps
+            mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, self.kernel_medium, iterations=2)
+            # 3. Final opening with medium kernel to smooth boundaries
+            mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, self.kernel_medium, iterations=1)
+            # 4. Optional dilation to slightly expand the detected region
+            mask = cv2.dilate(mask, self.kernel_small, iterations=1)
             
             # Find contours
             contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -303,7 +321,7 @@ class ColorTracker:
     ) -> None:
         """
         Calibrate distance estimation using known measurements.
-        
+
         Args:
             known_distances: List of known distances in cm
             measured_areas: List of corresponding blob areas in pixels
@@ -311,7 +329,7 @@ class ColorTracker:
         if len(known_distances) != len(measured_areas) or len(known_distances) < 2:
             logger.warning("Insufficient calibration data")
             return
-        
+
         # Calculate calibration factor using least squares
         # distance = factor / sqrt(area)
         # factor = distance * sqrt(area)
@@ -319,9 +337,111 @@ class ColorTracker:
             dist * math.sqrt(area)
             for dist, area in zip(known_distances, measured_areas)
         ]
-        
+
         self.distance_calibration_factor = sum(factors) / len(factors)
         logger.info(f"Distance calibration updated: factor={self.distance_calibration_factor:.2f}")
+
+    @staticmethod
+    def extract_dominant_color_from_image(image_data: np.ndarray, num_clusters: int = 3) -> Dict:
+        """
+        Extract dominant color from an image using K-means clustering.
+
+        Args:
+            image_data: Image as numpy array (BGR format)
+            num_clusters: Number of color clusters to find
+
+        Returns:
+            Dictionary with HSV ranges and BGR color:
+            {
+                'hsv_min': list[int],
+                'hsv_max': list[int],
+                'dominant_bgr': tuple[int, int, int],
+                'dominant_hsv': tuple[int, int, int]
+            }
+        """
+        try:
+            # Resize image for faster processing
+            height, width = image_data.shape[:2]
+            max_dimension = 400
+            if max(height, width) > max_dimension:
+                scale = max_dimension / max(height, width)
+                new_width = int(width * scale)
+                new_height = int(height * scale)
+                image_data = cv2.resize(image_data, (new_width, new_height))
+
+            # Reshape image to be a list of pixels
+            pixels = image_data.reshape(-1, 3).astype(np.float32)
+
+            # Apply K-means clustering
+            criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 100, 0.2)
+            _, labels, centers = cv2.kmeans(pixels, num_clusters, None, criteria, 10, cv2.KMEANS_PP_CENTERS)
+
+            # Find the most common cluster
+            unique, counts = np.unique(labels, return_counts=True)
+            dominant_cluster_idx = unique[np.argmax(counts)]
+            dominant_color_bgr = centers[dominant_cluster_idx].astype(int)
+
+            # Convert BGR to HSV
+            bgr_pixel = np.uint8([[dominant_color_bgr]])
+            hsv_pixel = cv2.cvtColor(bgr_pixel, cv2.COLOR_BGR2HSV)[0][0]
+
+            # Create HSV range with tolerance
+            h, s, v = hsv_pixel
+
+            # Dynamic tolerance based on saturation and value
+            h_tolerance = 15 if s > 50 else 20  # Wider range for less saturated colors
+            s_tolerance = 40 if s > 100 else 60
+            v_tolerance = 40 if v > 100 else 60
+
+            # Calculate HSV min/max with bounds checking
+            hsv_min = [
+                max(0, h - h_tolerance),
+                max(0, s - s_tolerance),
+                max(0, v - v_tolerance)
+            ]
+            hsv_max = [
+                min(180, h + h_tolerance),
+                min(255, s + s_tolerance),
+                min(255, v + v_tolerance)
+            ]
+
+            logger.info(f"Extracted dominant color: BGR={tuple(dominant_color_bgr)}, HSV={tuple(hsv_pixel)}")
+            logger.info(f"HSV range: min={hsv_min}, max={hsv_max}")
+
+            return {
+                'hsv_min': hsv_min,
+                'hsv_max': hsv_max,
+                'dominant_bgr': tuple(dominant_color_bgr.tolist()),
+                'dominant_hsv': tuple(hsv_pixel.tolist())
+            }
+
+        except Exception as e:
+            logger.error(f"Error extracting dominant color: {e}", exc_info=True)
+            # Return default orange color as fallback
+            return {
+                'hsv_min': [3, 100, 100],
+                'hsv_max': [25, 255, 255],
+                'dominant_bgr': (0, 127, 255),
+                'dominant_hsv': (15, 255, 255)
+            }
+
+    def set_custom_color(self, hsv_min: list[int], hsv_max: list[int]) -> None:
+        """
+        Set custom HSV color range for tracking.
+
+        Args:
+            hsv_min: Minimum HSV values [H, S, V]
+            hsv_max: Maximum HSV values [H, S, V]
+        """
+        self.hsv_min = np.array(hsv_min)
+        self.hsv_max = np.array(hsv_max)
+        self.current_color = 'custom'
+
+        # Reset stability tracking
+        self.prev_centroid = None
+        self.stable_detections = 0
+
+        logger.info(f"✓ Custom color set: HSV min={hsv_min}, max={hsv_max}")
 
 
 

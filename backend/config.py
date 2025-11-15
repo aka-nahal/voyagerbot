@@ -14,52 +14,77 @@ JPEG_QUALITY = 65
 
 # ===== TRACKING SETTINGS =====
 # Available tracking colors with HSV ranges
+# Enhanced ranges for better detection in various lighting conditions
 AVAILABLE_COLORS = {
     'orange': {
-        'hsv_min': [5, 150, 150],
-        'hsv_max': [20, 255, 255],
+        'hsv_min': [3, 100, 100],        # Widened range for better detection
+        'hsv_max': [25, 255, 255],
         'display_name': 'Orange',
         'emoji': '🟠'
     },
     'red': {
-        'hsv_min': [0, 120, 120],
+        'hsv_min': [0, 100, 80],          # Lowered thresholds for dimmer conditions
         'hsv_max': [10, 255, 255],
         'display_name': 'Red',
         'emoji': '🔴'
     },
+    'red_wrap': {                         # Red wraps around in HSV (170-180)
+        'hsv_min': [170, 100, 80],
+        'hsv_max': [180, 255, 255],
+        'display_name': 'Red (Dark)',
+        'emoji': '🔴'
+    },
     'blue': {
-        'hsv_min': [100, 100, 80],
-        'hsv_max': [130, 255, 255],
+        'hsv_min': [95, 80, 60],          # Wider range for blue
+        'hsv_max': [135, 255, 255],
         'display_name': 'Blue',
         'emoji': '🔵'
     },
     'green': {
-        'hsv_min': [40, 80, 80],
-        'hsv_max': [85, 255, 255],
+        'hsv_min': [35, 60, 60],          # Enhanced green detection
+        'hsv_max': [90, 255, 255],
         'display_name': 'Green',
         'emoji': '🟢'
     },
     'yellow': {
-        'hsv_min': [20, 100, 100],
-        'hsv_max': [35, 255, 255],
+        'hsv_min': [20, 80, 80],          # Better yellow range
+        'hsv_max': [40, 255, 255],
         'display_name': 'Yellow',
         'emoji': '🟡'
     },
     'purple': {
-        'hsv_min': [130, 80, 80],
-        'hsv_max': [160, 255, 255],
+        'hsv_min': [125, 60, 60],         # Widened purple
+        'hsv_max': [165, 255, 255],
         'display_name': 'Purple',
         'emoji': '🟣'
     },
+    'pink': {
+        'hsv_min': [145, 40, 80],         # Added pink color
+        'hsv_max': [170, 255, 255],
+        'display_name': 'Pink',
+        'emoji': '🩷'
+    },
+    'cyan': {
+        'hsv_min': [85, 60, 60],          # Added cyan color
+        'hsv_max': [100, 255, 255],
+        'display_name': 'Cyan',
+        'emoji': '🩵'
+    },
     'black': {
         'hsv_min': [0, 0, 0],
-        'hsv_max': [180, 255, 40],
+        'hsv_max': [180, 255, 50],        # Slightly increased for better detection
         'display_name': 'Black',
         'emoji': '⚫'
     },
+    'white': {
+        'hsv_min': [0, 0, 200],           # Added white color
+        'hsv_max': [180, 30, 255],
+        'display_name': 'White',
+        'emoji': '⚪'
+    },
     'brown': {
-        'hsv_min': [5, 50, 30],
-        'hsv_max': [25, 200, 180],
+        'hsv_min': [5, 40, 20],           # Enhanced brown
+        'hsv_max': [25, 220, 200],
         'display_name': 'Brown',
         'emoji': '🟤'
     }

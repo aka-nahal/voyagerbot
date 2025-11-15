@@ -16,12 +16,12 @@ const MessageBubble = ({ message }: { message: { id: string; sender: MessageSend
 
   if (isSystem) {
     return (
-      <div className="flex items-start gap-2 sm:gap-2.5 my-1.5 sm:my-2 animate-in fade-in slide-in-from-top-2 duration-300">
-        <div className="flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-full bg-red-600/20 border border-red-500/50 flex-shrink-0">
+      <div className="flex items-start gap-2 sm:gap-2.5 my-1.5 sm:my-2 animate-in fade-in slide-in-from-top-2 duration-500">
+        <div className="flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-full bg-red-600/20 border border-red-500/50 flex-shrink-0 animate-pulse">
           <AlertCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-red-400" />
         </div>
         <div className="flex flex-col gap-0.5 sm:gap-1 w-full max-w-[85%] sm:max-w-[320px]">
-          <div className="leading-1.5 p-2 sm:p-3 border border-red-500/30 bg-red-950/20 rounded-lg backdrop-blur-sm">
+          <div className="leading-1.5 p-2 sm:p-3 border border-red-500/30 bg-red-950/20 rounded-lg backdrop-blur-sm hover:border-red-500/50 transition-colors">
             <p className="text-xs sm:text-sm font-normal text-red-300 break-words">{message.text}</p>
           </div>
           <span className="text-[10px] sm:text-xs text-neutral-500 ml-1">{message.timestamp}</span>
@@ -29,15 +29,15 @@ const MessageBubble = ({ message }: { message: { id: string; sender: MessageSend
       </div>
     )
   }
-  
+
   if (message.sender === MessageSender.Assistant) {
     return (
-      <div className="flex items-start gap-2 sm:gap-2.5 my-1.5 sm:my-2 animate-in fade-in slide-in-from-left-2 duration-300">
-        <div className="flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-full bg-gradient-to-br from-orange-500 to-orange-600 flex-shrink-0 shadow-lg">
-          <Bot className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-white" />
+      <div className="flex items-start gap-2 sm:gap-2.5 my-1.5 sm:my-2 animate-in fade-in slide-in-from-left-2 duration-500">
+        <div className="flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-full bg-gradient-to-br from-orange-500 to-orange-600 flex-shrink-0 shadow-lg hover:scale-110 transition-transform">
+          <Bot className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-white animate-pulse" />
         </div>
         <div className="flex flex-col gap-0.5 sm:gap-1 w-full max-w-[85%] sm:max-w-[320px]">
-          <div className="leading-1.5 p-2 sm:p-3 border border-neutral-700/50 bg-neutral-800/80 backdrop-blur-sm rounded-lg shadow-sm">
+          <div className="leading-1.5 p-2 sm:p-3 border border-orange-500/30 bg-gradient-to-br from-neutral-800/90 to-neutral-900/90 backdrop-blur-sm rounded-lg shadow-sm hover:shadow-orange-500/20 hover:border-orange-500/50 transition-all">
             <p className="text-xs sm:text-sm font-normal text-neutral-100 break-words">{message.text}</p>
           </div>
           <span className="text-[10px] sm:text-xs text-neutral-400 ml-1">{message.timestamp}</span>
@@ -47,14 +47,14 @@ const MessageBubble = ({ message }: { message: { id: string; sender: MessageSend
   }
   
   return (
-    <div className="flex items-start gap-2 sm:gap-2.5 my-1.5 sm:my-2 justify-end animate-in fade-in slide-in-from-right-2 duration-300">
+    <div className="flex items-start gap-2 sm:gap-2.5 my-1.5 sm:my-2 justify-end animate-in fade-in slide-in-from-right-2 duration-500">
       <div className="flex flex-col gap-0.5 sm:gap-1 w-full max-w-[85%] sm:max-w-[320px] items-end">
-        <div className="leading-1.5 p-2 sm:p-3 border border-orange-500/30 bg-gradient-to-br from-orange-500 to-orange-600 rounded-lg shadow-lg">
-          <p className="text-xs sm:text-sm font-normal text-white break-words">{message.text}</p>
+        <div className="leading-1.5 p-2 sm:p-3 border border-orange-500/40 bg-gradient-to-br from-orange-500 to-orange-600 rounded-lg shadow-lg hover:shadow-orange-500/50 hover:scale-[1.02] transition-all">
+          <p className="text-xs sm:text-sm font-medium text-white break-words">{message.text}</p>
         </div>
         <span className="text-[10px] sm:text-xs text-neutral-400 mr-1">{message.timestamp}</span>
       </div>
-      <div className="flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-full bg-neutral-700/50 border border-neutral-600 flex-shrink-0">
+      <div className="flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-full bg-gradient-to-br from-neutral-700/70 to-neutral-800/70 border border-neutral-600 flex-shrink-0 hover:scale-110 transition-transform">
         <Mic className="h-3 w-3 text-white" />
       </div>
     </div>
@@ -105,13 +105,13 @@ const CommandQueueItem = ({ command, onCancel }: { command: QueuedCommand; onCan
   const config = getStatusConfig()
 
   return (
-    <div className={`flex items-center justify-between p-2 sm:p-2.5 rounded-lg border transition-all duration-200 ${
+    <div className={`flex items-center justify-between p-2 sm:p-2.5 rounded-lg border transition-all duration-300 ${
       config.bg
     } ${command.status === 'cancelled' ? 'opacity-50' : ''} ${
       config.pulse ? 'animate-pulse' : ''
-    } animate-in fade-in slide-in-from-left-2`}>
+    } animate-in fade-in slide-in-from-left-2 hover:scale-[1.02] hover:shadow-md`}>
       <div className="flex items-center gap-1.5 sm:gap-2.5 flex-1 min-w-0">
-        <span className={`${config.color} flex-shrink-0`}>{config.icon}</span>
+        <span className={`${config.color} flex-shrink-0 ${command.status === 'executing' ? 'animate-bounce' : ''}`}>{config.icon}</span>
         <span className={`text-[10px] sm:text-xs font-medium truncate ${config.color}`}>
           {command.displayText}
         </span>
@@ -121,7 +121,7 @@ const CommandQueueItem = ({ command, onCancel }: { command: QueuedCommand; onCan
           onClick={onCancel}
           variant="ghost"
           size="sm"
-          className="h-7 w-7 sm:h-6 sm:w-6 p-0 hover:bg-red-900/30 flex-shrink-0 transition-colors touch-manipulation"
+          className="h-7 w-7 sm:h-6 sm:w-6 p-0 hover:bg-red-900/30 hover:scale-110 flex-shrink-0 transition-all touch-manipulation"
           title={command.status === 'executing' ? "Stop and cancel command" : "Cancel command"}
         >
           <X className="h-3.5 w-3.5 sm:h-3 sm:w-3 text-red-400" />
@@ -360,6 +360,42 @@ export default function AIPage() {
                 </form>
               ) : (
                 <>
+                  {/* Quick Fun Commands */}
+                  <div className="grid grid-cols-4 gap-1.5 sm:gap-2 mb-3">
+                    <Button
+                      onClick={() => sendTextMessage("dance")}
+                      disabled={!connected || status === AssistantStatus.Processing}
+                      className="h-10 sm:h-12 bg-gradient-to-br from-purple-500/20 to-purple-600/20 hover:from-purple-500/40 hover:to-purple-600/40 border border-purple-500/30 hover:border-purple-500/50 text-purple-300 hover:text-purple-200 transition-all hover:scale-105 active:scale-95"
+                      title="Dance Mode"
+                    >
+                      <span className="text-lg sm:text-xl">💃</span>
+                    </Button>
+                    <Button
+                      onClick={() => sendTextMessage("patrol")}
+                      disabled={!connected || status === AssistantStatus.Processing}
+                      className="h-10 sm:h-12 bg-gradient-to-br from-blue-500/20 to-blue-600/20 hover:from-blue-500/40 hover:to-blue-600/40 border border-blue-500/30 hover:border-blue-500/50 text-blue-300 hover:text-blue-200 transition-all hover:scale-105 active:scale-95"
+                      title="Patrol Mode"
+                    >
+                      <span className="text-lg sm:text-xl">🎯</span>
+                    </Button>
+                    <Button
+                      onClick={() => sendTextMessage("celebrate")}
+                      disabled={!connected || status === AssistantStatus.Processing}
+                      className="h-10 sm:h-12 bg-gradient-to-br from-yellow-500/20 to-yellow-600/20 hover:from-yellow-500/40 hover:to-yellow-600/40 border border-yellow-500/30 hover:border-yellow-500/50 text-yellow-300 hover:text-yellow-200 transition-all hover:scale-105 active:scale-95"
+                      title="Celebrate"
+                    >
+                      <span className="text-lg sm:text-xl">🎉</span>
+                    </Button>
+                    <Button
+                      onClick={() => sendTextMessage("helicopter")}
+                      disabled={!connected || status === AssistantStatus.Processing}
+                      className="h-10 sm:h-12 bg-gradient-to-br from-green-500/20 to-green-600/20 hover:from-green-500/40 hover:to-green-600/40 border border-green-500/30 hover:border-green-500/50 text-green-300 hover:text-green-200 transition-all hover:scale-105 active:scale-95"
+                      title="Helicopter Mode"
+                    >
+                      <span className="text-lg sm:text-xl">🚁</span>
+                    </Button>
+                  </div>
+
                   <div className="flex flex-col items-center gap-2.5 sm:gap-3">
                     <div className="flex items-center gap-2 sm:gap-2">
                       <Button
@@ -382,9 +418,9 @@ export default function AIPage() {
                           onClick={stopListening}
                           variant="outline"
                           size="sm"
-                          className="h-9 sm:h-9 px-3 sm:px-4 text-[10px] sm:text-xs border-red-500/50 text-red-400 hover:bg-red-500 hover:text-white hover:border-red-500 active:bg-red-600 transition-all touch-manipulation min-h-[44px]"
+                          className="h-9 sm:h-9 px-3 sm:px-4 text-[10px] sm:text-xs border-red-500/50 text-red-400 hover:bg-red-500 hover:text-white hover:border-red-500 active:bg-red-600 transition-all touch-manipulation min-h-[44px] animate-in fade-in slide-in-from-right-2 hover:scale-105"
                         >
-                          <Square className="h-2.5 w-2.5 sm:h-3 sm:w-3 mr-1 sm:mr-1.5" />
+                          <Square className="h-2.5 w-2.5 sm:h-3 sm:w-3 mr-1 sm:mr-1.5 animate-pulse" />
                           Stop
                         </Button>
                       )}
@@ -392,9 +428,9 @@ export default function AIPage() {
                     {(() => {
                       const statusConfig = getStatusConfig()
                       return (
-                        <div className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-neutral-800/50 border border-neutral-700/50">
-                          <span className={`h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full ${statusConfig.color} ${statusConfig.pulse ? 'animate-pulse' : ''}`}></span>
-                          <span className="text-[10px] sm:text-xs font-medium text-neutral-300 flex items-center gap-1 sm:gap-1.5">
+                        <div className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-gradient-to-r from-neutral-800/70 to-neutral-900/70 border border-neutral-700/50 shadow-lg backdrop-blur-sm hover:border-neutral-600/70 transition-all">
+                          <span className={`h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full ${statusConfig.color} ${statusConfig.pulse ? 'animate-pulse' : ''} shadow-lg`}></span>
+                          <span className="text-[10px] sm:text-xs font-semibold text-neutral-200 flex items-center gap-1 sm:gap-1.5">
                             <span className="scale-90 sm:scale-100">{statusConfig.icon}</span>
                             {statusConfig.text}
                           </span>

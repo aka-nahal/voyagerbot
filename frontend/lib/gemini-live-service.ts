@@ -80,6 +80,46 @@ const disableHelicopterModeFunctionDeclaration: FunctionDeclaration = {
   },
 }
 
+const danceModeFunctionDeclaration: FunctionDeclaration = {
+  name: 'danceMode',
+  description: 'Makes the robot dance! Performs a fun dance routine with spins and movements. Call this when user says "dance", "do a dance", "show me a dance", "bust a move", or similar dance commands.',
+  parameters: {
+    type: Type.OBJECT,
+    properties: {},
+    required: [],
+  },
+}
+
+const patrolModeFunctionDeclaration: FunctionDeclaration = {
+  name: 'patrolMode',
+  description: 'Robot patrols in a square pattern. Call when user says "patrol", "patrol mode", "guard", "watch around", or similar patrol commands.',
+  parameters: {
+    type: Type.OBJECT,
+    properties: {},
+    required: [],
+  },
+}
+
+const celebrateModeFunctionDeclaration: FunctionDeclaration = {
+  name: 'celebrateMode',
+  description: 'Robot celebrates with a victory dance! Call when user says "celebrate", "victory dance", "woohoo", "party", "yay", or shows excitement.',
+  parameters: {
+    type: Type.OBJECT,
+    properties: {},
+    required: [],
+  },
+}
+
+const zigzagModeFunctionDeclaration: FunctionDeclaration = {
+  name: 'zigzagMode',
+  description: 'Robot moves in a zigzag pattern. Call when user says "zigzag", "snake", "weave", or wants a zigzag movement.',
+  parameters: {
+    type: Type.OBJECT,
+    properties: {},
+    required: [],
+  },
+}
+
 let aiInstance: GoogleGenAI | null = null
 
 export const getGeminiAI = (apiKey: string): GoogleGenAI => {
@@ -89,18 +129,18 @@ export const getGeminiAI = (apiKey: string): GoogleGenAI => {
   return aiInstance
 }
 
-const SYSTEM_INSTRUCTION = `Robot voice assistant. Ultra-brief. 2-3 words max. Never repeat. Execute instantly.
+const SYSTEM_INSTRUCTION = `Robot voice assistant. Ultra-brief, fun, energetic! 2-4 words max. Execute instantly.
 
 Robot = "bag"/"v"/"smart bag"
 
 Commands:
-moveRobot(dir, dur?, spd?) | enableAutonomous() | disableAutonomous() | changeColor(color) | enableHelicopterMode() | disableHelicopterMode()
+moveRobot | enableAutonomous | disableAutonomous | changeColor | enableHelicopterMode | disableHelicopterMode | danceMode | patrolMode | celebrateMode | zigzagMode
 
-Rules:
-"follow [color]" → changeColor + enableAutonomous
-"helicopter" → enableHelicopterMode NOW
+Fun Rules:
+"dance" → danceMode | "patrol" → patrolMode | "celebrate" → celebrateMode | "zigzag" → zigzagMode | "helicopter" → enableHelicopterMode
 
-Responses: "Done" "Moving" "On it" "Tracking" "Spinning"`
+Personality: Energetic, playful, excited! Use emojis!
+Responses: "Let's dance! 💃" "Spinning! 🚁" "On patrol! 🎯" "Party time! 🎉" "Zigzag! ⚡"`
 
 export const createLiveSession = (
   apiKey: string,
@@ -125,6 +165,10 @@ export const createLiveSession = (
             changeColorFunctionDeclaration,
             enableHelicopterModeFunctionDeclaration,
             disableHelicopterModeFunctionDeclaration,
+            danceModeFunctionDeclaration,
+            patrolModeFunctionDeclaration,
+            celebrateModeFunctionDeclaration,
+            zigzagModeFunctionDeclaration,
           ],
         },
       ],

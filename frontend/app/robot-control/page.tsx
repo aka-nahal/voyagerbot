@@ -7,6 +7,7 @@ import CameraFeed from "@/components/camera-feed"
 import ControlPad from "@/components/control-pad"
 import EmergencyStop from "@/components/emergency-stop"
 import ConnectionDebug from "@/components/connection-debug"
+import CustomColorUpload from "@/components/custom-color-upload"
 import { useRobotSocket } from "@/lib/robot-socket"
 
 export default function RobotControlPage() {
@@ -98,6 +99,15 @@ export default function RobotControlPage() {
             )}
           </CardContent>
         </Card>
+
+        {/* Custom Color Upload */}
+        <CustomColorUpload
+          connected={connected}
+          onColorExtracted={() => {
+            // Optionally switch to autonomous mode after color extraction
+            console.log("Custom color extracted and set")
+          }}
+        />
 
         {/* Emergency Stop */}
         <EmergencyStop />
